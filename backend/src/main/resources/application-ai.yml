@@ -1,0 +1,29 @@
+# Profilo "ai": ricerca semantica (pgvector) e assistente della base di conoscenza con OpenAI.
+# Avvio: SPRING_PROFILES_ACTIVE=ai e OPENAI_API_KEY=...
+spring:
+  ai:
+    model:
+      chat: openai
+      embedding: openai
+    chat:
+      client:
+        enabled: true
+    openai:
+      api-key: ${OPENAI_API_KEY}
+      chat:
+        options:
+          model: ${AI_CHAT_MODEL:gpt-4o-mini}
+          temperature: 0.2
+      embedding:
+        options:
+          model: ${AI_EMBEDDING_MODEL:text-embedding-3-small}
+    vectorstore:
+      type: pgvector
+      pgvector:
+        schema-name: amm
+        table-name: vector_store
+        initialize-schema: false
+        schema-validation: false
+        dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}
+        index-type: HNSW
+        distance-type: COSINE_DISTANCE

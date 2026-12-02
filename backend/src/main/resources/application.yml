@@ -1,0 +1,116 @@
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+  servlet:
+    context-path: /
+  tomcat:
+    max-http-form-post-size: 25MB
+
+spring:
+  application:
+    name: ctd
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ctd?currentSchema=amm,public}
+    username: ${DB_USER:ctd}
+    password: ${DB_PASSWORD:ctd}
+    hikari:
+      maximum-pool-size: ${DB_POOL:15}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: amm
+        jdbc.time_zone: UTC
+  flyway:
+    schemas: amm
+    default-schema: amm
+    create-schemas: true
+    placeholders:
+      embedding_dimensions: ${AI_EMBEDDING_DIMENSIONS:1536}
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+  jackson:
+    default-property-inclusion: always
+    serialization:
+      write-dates-as-timestamps: false
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:false}
+      mail.smtp.ssl.enable: ${SMTP_SSL:false}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:false}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 10000
+  # Spring AI disattivato di default: abilitare con il profilo "ai" (vedi application-ai.yml)
+  ai:
+    model:
+      chat: none
+      embedding: none
+      image: none
+      audio.speech: none
+      audio.transcription: none
+      moderation: none
+    vectorstore:
+      type: none
+    chat:
+      client:
+        enabled: false
+    openai:
+      api-key: ${OPENAI_API_KEY:non-configurata}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+  paths-to-match: /api/v1/**
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+app:
+  public-url: ${PUBLIC_URL:http://localhost:4200}
+  security:
+    jwt-secret: ${JWT_SECRET:sviluppo-cambiami-questa-chiave-di-almeno-32-byte}
+    jwt-ttl: ${JWT_TTL:PT10H}
+    issuer: ctd
+    encryption-key: ${ENCRYPTION_KEY:sviluppo-cambiami-chiave-cifratura}
+  mail:
+    enabled: ${MAIL_ENABLED:false}
+    from: ${MAIL_FROM:CTD <noreply@ctd.local>}
+  bootstrap:
+    admin-email: ${ADMIN_EMAIL:admin@ctd.local}
+    admin-password: ${ADMIN_PASSWORD:CambiaSubito!2026}
+    tenant-code: ${BOOTSTRAP_TENANT_CODE:ctd}
+    tenant-name: ${BOOTSTRAP_TENANT_NAME:CTD Centro Tessile Denim}
+  api-panel:
+    rate-limit-per-minute: ${API_RATE_LIMIT:120}
+    usage-retention-days: ${API_USAGE_RETENTION_DAYS:90}
+  ai:
+    search-top-k: 10
+    similarity-threshold: 0.3
+  channels:
+    allow-private-hosts: ${CHANNELS_ALLOW_PRIVATE_HOSTS:false}
+    http-timeout: PT30S
+    max-items-per-sync: 5000
+
+logging:
+  level:
+    org.hibernate.orm.deprecation: error

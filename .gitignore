@@ -1,0 +1,11 @@
+# backend
+backend/target/
+*.log
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.angular/
+# segreti locali
+.env
+deploy/.env
+*.pem
