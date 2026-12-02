@@ -99,7 +99,32 @@ if systemctl is-active --quiet nginx 2>/dev/null; then
 elif docker ps --format '{{.Image}}' | grep -qi traefik; then
   warn "Trovato Traefik in Docker: aggiungi al servizio 'web' le label del router per Host(\`${DOMAIN}\`) e collega la rete di Traefik."
 elif systemctl is-active --quiet caddy 2>/dev/null; then
-  warn "Trovato Caddy: aggiungi al Caddyfile:  ${DOMAIN} { reverse_proxy 127.0.0.1:${PORT} }  e poi: systemctl reload caddy"
+  # Caddy sull'host: file separato + una sola riga "import" nel Caddyfile (con backup e rollback)
+  CADDYFILE="${CADDYFILE:-/etc/caddy/Caddyfile}"
+  SNIP=/etc/caddy/ctd-nip.caddy
+  cat > "$SNIP" <<CADDY
+${DOMAIN} {
+	encode gzip
+	request_body {
+		max_size 25MB
+	}
+	reverse_proxy 127.0.0.1:${PORT}
+}
+CADDY
+  BACKUP="${CADDYFILE}.bak-ctd-$(date +%Y%m%d%H%M%S)"
+  cp -a "$CADDYFILE" "$BACKUP"
+  grep -qF "import ${SNIP}" "$CADDYFILE" || printf '\n# CTD (aggiunto da /opt/ctd/deploy/install.sh)\nimport %s\n' "$SNIP" >> "$CADDYFILE"
+  if caddy validate --config "$CADDYFILE" --adapter caddyfile >/dev/null 2>&1 && systemctl reload caddy; then
+    echo "Configurato Caddy dell'host: $SNIP (backup: $BACKUP)"
+    sed -i "s|^PUBLIC_URL=.*|PUBLIC_URL=https://${DOMAIN}|" .env
+    docker compose -p ctd up -d app
+    say "Fatto: https://${DOMAIN}  (il certificato HTTPS può richiedere qualche secondo)"
+  else
+    cp -a "$BACKUP" "$CADDYFILE"; rm -f "$SNIP"
+    systemctl reload caddy || true
+    warn "Validazione Caddy fallita: ripristinato il Caddyfile originale, nessuna modifica. Dettagli: caddy validate --config $CADDYFILE"
+    exit 1
+  fi
 elif ! ss -ltn | awk '{print $4}' | grep -qE '[:.]80$'; then
   warn "Nessun reverse proxy e porta 80 libera: espongo CTD direttamente sulla 80"
   sed -i 's|^CTD_HTTP_BIND=.*|CTD_HTTP_BIND=0.0.0.0:80|' .env
