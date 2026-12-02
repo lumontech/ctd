@@ -12,12 +12,14 @@ DOMAIN_DEFAULT="ctd.${IP}.nip.io"
 
 say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!! %s\033[0m\n' "$*"; }
-rand() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+# niente pipe verso head: con pipefail il SIGPIPE di tr farebbe uscire lo script
+rand() { local s; s="$(head -c 4096 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9')"; printf '%s' "${s:0:$1}"; }
 
 command -v docker >/dev/null || { echo "Docker non installato: installalo prima (https://docs.docker.com/engine/install/)"; exit 1; }
 docker compose version >/dev/null || { echo "Serve il plugin 'docker compose'"; exit 1; }
 
 # ---------- configurazione ----------
+if [ -f .env ] && ! grep -qE "^ADMIN_PASSWORD=.+" .env; then rm -f .env; fi
 if [ ! -f .env ]; then
   say "Creo .env con segreti casuali"
   ADMIN_PW="$(rand 16)"
