@@ -38,8 +38,11 @@ ENV
   chmod 600 .env
   echo "Credenziali iniziali: admin@ctd.local / ${ADMIN_PW}  (salvate in ${DEPLOY_DIR}/.env, cambiale al primo accesso)"
 fi
-set -a; . ./.env; set +a
-DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"
+# .env non viene eseguito come script bash (valori come "CTD <noreply@...>" lo romperebbero): leggo solo cio' che serve
+envget() { grep -E "^$1=" .env | tail -n1 | cut -d= -f2- || true; }
+DOMAIN="$(envget DOMAIN)"; DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"
+CTD_HTTP_BIND="$(envget CTD_HTTP_BIND)"; CTD_HTTP_BIND="${CTD_HTTP_BIND:-127.0.0.1:8095}"
+CERTBOT_EMAIL="${CERTBOT_EMAIL:-$(envget CERTBOT_EMAIL)}"
 PORT="${CTD_HTTP_BIND##*:}"
 
 # ---------- porta libera? ----------
@@ -120,7 +123,7 @@ CADDY
     echo "Configurato Caddy dell'host: $SNIP (backup: $BACKUP)"
     sed -i "s|^PUBLIC_URL=.*|PUBLIC_URL=https://${DOMAIN}|" .env
     docker compose -p ctd up -d app
-    say "Fatto: https://${DOMAIN}  (il certificato HTTPS può richiedere qualche secondo)"
+    echo "HTTPS: il certificato può richiedere qualche secondo"
   else
     cp -a "$BACKUP" "$CADDYFILE"; rm -f "$SNIP"
     systemctl reload caddy || true
@@ -136,5 +139,5 @@ else
   echo "$PROXY_SNIPPET"
 fi
 
-say "Fatto: http://${DOMAIN}"
+say "Indirizzo: $(envget PUBLIC_URL)"
 docker compose -p ctd ps
