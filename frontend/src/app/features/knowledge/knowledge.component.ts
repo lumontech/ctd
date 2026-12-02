@@ -48,6 +48,10 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
   protected answer = signal<Answer | null>(null);
   protected speaking = signal(false);
   protected listening = signal(false);
+  protected volume = signal(KnowledgeComponent.loadVolume());
+  private lastVolume = 0.8;
+  protected statusText = computed(() =>
+    this.listening() ? 'ti ascolto…' : this.asking() ? 'sto pensando…' : this.speaking() ? 'sto parlando' : this.canListen ? 'tocca e parla' : 'pronta');
   protected readonly canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
   private recognitionCtor = (window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition })
     .SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => Recognition }).webkitSpeechRecognition;
@@ -101,13 +105,14 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
   }
 
   protected speak(text: string): void {
-    if (!this.canSpeak || !text) return;
+    if (!this.canSpeak || !text || this.volume() === 0) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'it-IT';
     const voice = speechSynthesis.getVoices().find((v) => v.lang?.toLowerCase().startsWith('it'));
     if (voice) u.voice = voice;
     u.rate = 1.02;
+    u.volume = this.volume();
     u.onstart = () => this.speaking.set(true);
     u.onend = () => this.speaking.set(false);
     u.onerror = () => this.speaking.set(false);
@@ -116,6 +121,22 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
       this.sphere()?.pulse(0.8 + Math.min(0.6, (e.charLength || 5) / 12));
     };
     speechSynthesis.speak(u);
+  }
+
+  private static loadVolume(): number {
+    try { const v = Number(localStorage.getItem('ctd.voiceVolume')); return localStorage.getItem('ctd.voiceVolume') !== null && v >= 0 && v <= 1 ? v : 0.8; }
+    catch { return 0.8; }
+  }
+
+  protected setVolume(v: number | string): void {
+    const n = Math.max(0, Math.min(1, Number(v)));
+    this.volume.set(n);
+    if (n > 0) this.lastVolume = n; else this.stopVoice();
+    try { localStorage.setItem('ctd.voiceVolume', String(n)); } catch { /* ignora */ }
+  }
+
+  protected toggleMute(): void {
+    this.setVolume(this.volume() ? 0 : this.lastVolume || 0.8);
   }
 
   protected stopVoice(): void {

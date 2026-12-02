@@ -1,8 +1,11 @@
 import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, inject, input, viewChild } from '@angular/core';
 
+interface Pt { x: number; y: number; z: number; seed: number; }
+
 /**
- * Sfera "coscienza": respira lentamente a riposo e pulsa a tempo con la voce.
- * Il componente padre chiama {@link pulse} a ogni parola pronunciata; {@link speaking} attiva l'oscillazione continua.
+ * Sfera "coscienza": nuvola di punti 3D collegati (stile rete neurale) con nucleo luminoso e anelli orbitali.
+ * Ruota lentamente a riposo, accelera quando pensa, si espande e vibra a tempo quando parla.
+ * Il componente padre chiama {@link pulse} a ogni parola pronunciata.
  */
 @Component({
   selector: 'app-sphere',
@@ -13,21 +16,54 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, NgZone, 
 export class SphereComponent implements AfterViewInit, OnDestroy {
   readonly speaking = input(false);
   readonly thinking = input(false);
+  readonly listening = input(false);
   private canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('c');
   private zone = inject(NgZone);
 
   private raf = 0;
-  private level = 0;          // ampiezza istantanea (0..1.4)
+  private level = 0;
   private lastPulse = 0;
   private nextFake = 0;
-  private particles = Array.from({ length: 140 }, () => ({
-    theta: Math.random() * Math.PI * 2, phi: Math.acos(2 * Math.random() - 1), speed: 0.15 + Math.random() * 0.35, r: 0.8 + Math.random() * 0.7,
-  }));
+  private angle = 0;
+  private lastT = 0;
   private resizeObs?: ResizeObserver;
 
-  /** Impulso: una parola/sillaba appena pronunciata. */
+  /** Punti distribuiti uniformemente (spirale di Fibonacci) + qualche punto interno. */
+  private readonly pts: Pt[] = (() => {
+    const out: Pt[] = [];
+    const n = 420, golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i / (n - 1)) * 2, rr = Math.sqrt(1 - y * y), th = golden * i;
+      const j = 1 + (Math.random() - 0.5) * 0.04;
+      out.push({ x: Math.cos(th) * rr * j, y: y * j, z: Math.sin(th) * rr * j, seed: Math.random() * 100 });
+    }
+    for (let i = 0; i < 90; i++) {
+      const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, rad = 0.35 + Math.random() * 0.5, rr = Math.sqrt(1 - u * u);
+      out.push({ x: Math.cos(th) * rr * rad, y: u * rad, z: Math.sin(th) * rr * rad, seed: Math.random() * 100 });
+    }
+    return out;
+  })();
+
+  /** Collegamenti fissi verso i vicini più prossimi (calcolati una volta). */
+  private readonly links: [number, number][] = (() => {
+    const res: [number, number][] = [];
+    const seen = new Set<string>();
+    this.pts.forEach((a, i) => {
+      const near = this.pts
+        .map((b, j) => ({ j, d: (a.x - b.x) ** 2 + (a.y - b.y) ** 2 + (a.z - b.z) ** 2 }))
+        .filter((o) => o.j !== i && o.d < 0.045)
+        .sort((p, q) => p.d - q.d)
+        .slice(0, 3);
+      for (const o of near) {
+        const k = i < o.j ? `${i}-${o.j}` : `${o.j}-${i}`;
+        if (!seen.has(k)) { seen.add(k); res.push([i, o.j]); }
+      }
+    });
+    return res;
+  })();
+
   pulse(strength = 1): void {
-    this.level = Math.min(1.4, this.level + 0.55 * strength);
+    this.level = Math.min(1.4, this.level + 0.5 * strength);
     this.lastPulse = performance.now();
   }
 
@@ -58,74 +94,76 @@ export class SphereComponent implements AfterViewInit, OnDestroy {
   private draw(canvas: HTMLCanvasElement, t: number): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    const w = canvas.width, h = canvas.height;
-    const cx = w / 2, cy = h / 2;
-    const base = Math.min(w, h) * 0.26;
+    const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+    const dt = Math.min(0.05, (t - (this.lastT || t)) / 1000);
+    this.lastT = t;
     const time = t / 1000;
-    const speaking = this.speaking();
+    const speaking = this.speaking(), thinking = this.thinking(), listening = this.listening();
 
-    // Ritmo sillabico simulato se il browser non invia eventi 'boundary'.
+    // ritmo sillabico simulato se il browser non invia eventi 'boundary'
     if (speaking && t - this.lastPulse > 420 && t > this.nextFake) {
       this.pulse(0.6 + Math.random() * 0.5);
-      this.nextFake = t + 160 + Math.random() * 140;
+      this.nextFake = t + 150 + Math.random() * 150;
     }
     this.level *= speaking ? 0.9 : 0.94;
-    const breath = Math.sin(time * 1.1) * 0.035 + (this.thinking() ? Math.sin(time * 6) * 0.02 : 0);
-    const talk = speaking ? 0.04 + Math.sin(time * 9) * 0.02 : 0;
-    const amp = this.level * 0.16 + talk;
-    const r = base * (1 + breath + amp);
+    const amp = this.level * 0.09 + (speaking ? 0.02 + Math.sin(time * 9) * 0.012 : 0) + (listening ? Math.sin(time * 4) * 0.015 : 0);
+    const breath = Math.sin(time * 1.1) * 0.012;
+
+    this.angle += dt * (thinking ? 0.9 : speaking ? 0.35 : 0.16);
+    const R = Math.min(w, h) * 0.42 * (1 + breath + amp);
+    const tilt = 0.38, ca = Math.cos(this.angle), sa = Math.sin(this.angle), ct = Math.cos(tilt), st = Math.sin(tilt);
+    const scale = w / 900;
 
     ctx.clearRect(0, 0, w, h);
 
-    // alone
-    const glow = ctx.createRadialGradient(cx, cy, r * 0.6, cx, cy, r * (2.1 + amp * 2));
-    glow.addColorStop(0, `rgba(90,140,255,${0.32 + amp})`);
-    glow.addColorStop(0.5, `rgba(120,90,255,${0.12 + amp * 0.5})`);
-    glow.addColorStop(1, 'rgba(60,80,200,0)');
-    ctx.fillStyle = glow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 2.4, 0, Math.PI * 2);
-    ctx.fill();
+    // nucleo luminoso
+    const coreR = R * (0.42 + amp * 1.5);
+    const core = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR);
+    core.addColorStop(0, `rgba(225,248,255,${0.9})`);
+    core.addColorStop(0.12, `rgba(120,215,245,${0.55 + amp})`);
+    core.addColorStop(0.45, `rgba(40,140,190,${0.18 + amp * 0.6})`);
+    core.addColorStop(1, 'rgba(10,40,60,0)');
+    ctx.fillStyle = core;
+    ctx.beginPath(); ctx.arc(cx, cy, coreR, 0, Math.PI * 2); ctx.fill();
 
-    // onde concentriche deformate
-    for (let k = 0; k < 4; k++) {
+    // anelli orbitali inclinati
+    ctx.lineWidth = Math.max(1, 1.1 * scale);
+    for (const [rx, ry, rot, speed] of [[1.12, 0.36, -0.12, 0.05], [1.08, 0.42, 0.22, -0.04]] as const) {
+      ctx.strokeStyle = `rgba(80,190,230,${0.28 + amp * 0.8})`;
       ctx.beginPath();
-      const rr = r * (1.08 + k * 0.13 + amp * (k + 1) * 0.35);
-      for (let a = 0; a <= Math.PI * 2 + 0.01; a += Math.PI / 90) {
-        const wobble = Math.sin(a * (3 + k) + time * (1.2 + k * 0.4)) * (2 + amp * 30) * (k + 1) * (w / 800);
-        const x = cx + Math.cos(a) * (rr + wobble), y = cy + Math.sin(a) * (rr + wobble);
-        if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.strokeStyle = `rgba(150,180,255,${0.22 - k * 0.04 + amp * 0.3})`;
-      ctx.lineWidth = Math.max(1, w / 600);
+      ctx.ellipse(cx, cy, R * rx, R * ry, rot + Math.sin(time * speed * 6) * 0.05, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // nucleo
-    const core = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.4, r * 0.05, cx, cy, r);
-    core.addColorStop(0, `rgba(235,245,255,${0.95})`);
-    core.addColorStop(0.25, `rgba(130,180,255,0.95)`);
-    core.addColorStop(0.7, `rgba(70,90,230,0.92)`);
-    core.addColorStop(1, `rgba(60,30,160,0.9)`);
-    ctx.fillStyle = core;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
+    // proiezione dei punti (rotazione Y + inclinazione X), con vibrazione quando parla
+    const proj = this.pts.map((p) => {
+      const jit = 1 + (speaking || listening ? Math.sin(time * 14 + p.seed) * this.level * 0.05 + amp * 0.4 : 0);
+      const x1 = (p.x * ca + p.z * sa) * jit, z1 = (-p.x * sa + p.z * ca) * jit, y1 = p.y * jit;
+      const y2 = y1 * ct - z1 * st, z2 = y1 * st + z1 * ct;
+      const persp = 1 / (1.9 - z2 * 0.5);
+      return { x: cx + x1 * R * persp * 1.5, y: cy + y2 * R * persp * 1.5, z: z2 };
+    });
 
-    // particelle in orbita sulla superficie (proiezione 3D semplice)
-    const rot = time * 0.35;
-    for (const p of this.particles) {
-      p.theta += p.speed * 0.004 * (1 + this.level * 3);
-      const x3 = Math.sin(p.phi) * Math.cos(p.theta + rot);
-      const y3 = Math.cos(p.phi);
-      const z3 = Math.sin(p.phi) * Math.sin(p.theta + rot);
-      const rad = r * (p.r * 0.55 + 0.5 + amp * 0.8);
-      const x = cx + x3 * rad, y = cy + y3 * rad * 0.98;
-      const alpha = 0.25 + (z3 + 1) * 0.35;
-      ctx.fillStyle = `rgba(210,230,255,${Math.min(1, alpha + amp)})`;
-      ctx.beginPath();
-      ctx.arc(x, y, (0.8 + (z3 + 1)) * (w / 700), 0, Math.PI * 2);
-      ctx.fill();
+    // collegamenti
+    ctx.lineWidth = Math.max(0.6, 0.8 * scale);
+    for (const [a, b] of this.links) {
+      const p = proj[a], q = proj[b];
+      const depth = (p.z + q.z) / 2;
+      ctx.strokeStyle = `rgba(70,185,225,${Math.max(0.03, 0.1 + depth * 0.13 + amp * 0.5)})`;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+    }
+
+    // punti (con alone per quelli in primo piano)
+    for (const p of proj) {
+      const front = (p.z + 1) / 2;
+      const size = (0.9 + front * 2.3) * scale * (1 + amp * 2);
+      const alpha = 0.25 + front * 0.75;
+      if (front > 0.55) {
+        ctx.fillStyle = `rgba(60,200,255,${(front - 0.55) * 0.35 + amp * 0.3})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, size * 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = `rgba(${120 + front * 100},${220 + front * 30},255,${alpha})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, size, 0, Math.PI * 2); ctx.fill();
     }
   }
 }
