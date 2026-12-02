@@ -13,6 +13,8 @@ export interface Area {
   minRole: TenantRole;
   superAdmin?: boolean;
   placeholder?: boolean;
+  /** Mostrata in fondo al menu, separata dai gruppi. */
+  bottom?: boolean;
   load: () => Promise<Type<unknown>>;
 }
 
@@ -31,17 +33,11 @@ export const AREAS: Area[] = [
     load: () => import('../features/knowledge/knowledge.component').then((m) => m.KnowledgeComponent) },
   { path: 'canali', label: 'Canali', icon: 'plug', group: 'Integrazioni', minRole: 'ADMIN',
     load: () => import('../features/channels/channels.component').then((m) => m.ChannelsComponent) },
-  { path: 'pannello-api', label: 'Pannello API', icon: 'code', group: 'Integrazioni', minRole: 'ADMIN',
-    load: () => import('../features/api-panel/api-panel.component').then((m) => m.ApiPanelComponent) },
-  { path: 'organizzazione', label: 'Utenti', icon: 'users', group: 'Azienda', minRole: 'VIEWER',
-    load: () => import('../features/organization/organization.component').then((m) => m.OrganizationComponent) },
-  { path: 'profilo', label: 'Profilo ed email', icon: 'user', group: 'Azienda', minRole: 'VIEWER',
-    load: () => import('../features/profile/profile.component').then((m) => m.ProfileComponent) },
-  { path: 'amministrazione', label: 'Tenant', icon: 'shield', group: 'Azienda', minRole: 'VIEWER', superAdmin: true,
-    load: () => import('../features/admin/admin.component').then((m) => m.AdminComponent) },
   // Aree 11-26: da definire (nome, icona e contenuto)
   ...Array.from({ length: 16 }, (_, i): Area => ({
     path: `area-${i + 11}`, label: `Area ${i + 11}`, icon: 'box', group: 'Da definire', minRole: 'VIEWER',
     placeholder: true, load: placeholder,
   })),
+  { path: 'impostazioni', label: 'Impostazioni', icon: 'settings', group: 'Impostazioni', minRole: 'VIEWER', bottom: true,
+    load: () => import('../features/settings/settings.component').then((m) => m.SettingsComponent) },
 ];

@@ -30,6 +30,13 @@ import { ToastService } from '../core/toast.service';
           </div>
         }
       </nav>
+      <nav class="bottom">
+        @for (a of bottomAreas(); track a.path) {
+          <a [routerLink]="'/' + a.path" routerLinkActive="active" (click)="menuOpen.set(false)">
+            <app-icon [name]="a.icon" /><span>{{ a.label }}</span>
+          </a>
+        }
+      </nav>
     </aside>
     @if (menuOpen()) { <div class="scrim" (click)="menuOpen.set(false)"></div> }
     <div class="main">
@@ -57,6 +64,7 @@ import { ToastService } from '../core/toast.service';
     .logo { background: var(--sidebar-active); color: #fff; font-weight: 700; border-radius: 6px; padding: 4px 8px; letter-spacing: .04em; }
     .tenant-name { font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     nav { padding: 8px; }
+    nav.bottom { margin-top: auto; border-top: 1px solid rgb(255 255 255 / 8%); padding: 8px; }
     .group { margin-bottom: 6px; }
     .group-title { width: 100%; display: flex; justify-content: space-between; background: none; border: none; color: rgb(255 255 255 / 45%); font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 10px 8px 6px; cursor: pointer; }
     nav a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; color: var(--sidebar-text); text-decoration: none; font-size: 13.5px; }
@@ -92,10 +100,15 @@ export class ShellComponent {
     return (this.auth.user()?.superAdmin ? 'Super admin · ' : '') + (r ? ROLE_LABELS[r] : 'Nessun tenant');
   });
 
-  protected groups = computed(() => {
+  private visibleAreas = computed(() => {
     const role = this.auth.role();
     const sa = !!this.auth.user()?.superAdmin;
-    const visible = AREAS.filter((a) => (a.superAdmin ? sa : roleAtLeast(role, a.minRole)));
+    return AREAS.filter((a) => (a.superAdmin ? sa : roleAtLeast(role, a.minRole)));
+  });
+  protected bottomAreas = computed(() => this.visibleAreas().filter((a) => a.bottom));
+
+  protected groups = computed(() => {
+    const visible = this.visibleAreas().filter((a) => !a.bottom);
     const map = new Map<string, Area[]>();
     visible.forEach((a) => map.set(a.group, [...(map.get(a.group) ?? []), a]));
     return [...map.entries()].map(([name, areas]) => ({ name, areas }));

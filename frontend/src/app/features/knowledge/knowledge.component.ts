@@ -28,7 +28,7 @@ type Recognition = {
   imports: [FormsModule, IconComponent, SphereComponent, GraphComponent],
   templateUrl: './knowledge.component.html',
   styleUrl: './knowledge.component.scss',
-  host: { '(document:keydown.escape)': 'graph.set(null)' },
+  host: { '(document:keydown.escape)': 'onEscape()' },
 })
 export class KnowledgeComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
@@ -37,8 +37,6 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
   private sphere = viewChild(SphereComponent);
 
   protected notes = signal<NoteSummary[]>([]);
-  protected filter = signal('');
-  protected tag = signal<string | null>(null);
   protected note = signal<NoteView | null>(null);
   protected draft = signal<Draft | null>(null);
   protected graph = signal<Graph | null>(null);
@@ -58,12 +56,7 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
   protected readonly canListen = !!this.recognitionCtor;
   private recognition: Recognition | null = null;
 
-  protected tags = computed(() => [...new Set(this.notes().flatMap((n) => n.tags))].sort());
-  protected filtered = computed(() => {
-    const q = this.filter().trim().toLowerCase();
-    const t = this.tag();
-    return this.notes().filter((n) => (!t || n.tags.includes(t)) && (!q || n.title.toLowerCase().includes(q) || n.excerpt.toLowerCase().includes(q)));
-  });
+
   private titles = computed(() => new Set(this.notes().map((n) => n.title.toLowerCase())));
   protected html = computed(() => {
     const n = this.note();
@@ -168,6 +161,11 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
 
   // ---------- grafo ----------
 
+  protected onEscape(): void {
+    if (this.draft()) return;
+    if (this.note()) this.note.set(null); else this.graph.set(null);
+  }
+
   protected openGraph(): void {
     this.api.get<Graph>('/knowledge/graph').subscribe({
       next: (g) => this.graph.set(g),
@@ -176,7 +174,6 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
   }
 
   protected fromGraph(n: GraphNode): void {
-    this.graph.set(null);
     if (n.id) this.open(n.id);
     else this.newNote(n.title);
   }
@@ -187,7 +184,6 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
     this.api.get<NoteView>(`/knowledge/notes/${id}`).subscribe({
       next: (n) => {
         this.note.set(n);
-        setTimeout(() => document.getElementById('note-reader')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       },
       error: (e) => this.toast.error(errorMessage(e)),
     });
@@ -242,13 +238,6 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
     if (!confirm(`Eliminare la nota "${n.title}"?`)) return;
     this.api.delete(`/knowledge/notes/${n.id}`).subscribe({
       next: () => { this.note.set(null); this.toast.ok('Nota eliminata'); this.load(); },
-      error: (e) => this.toast.error(errorMessage(e)),
-    });
-  }
-
-  protected seed(): void {
-    this.api.post<{ created: number; skipped: number }>('/knowledge/seed').subscribe({
-      next: (r) => { this.toast.ok(`Importate ${r.created} note`); this.load(); },
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }

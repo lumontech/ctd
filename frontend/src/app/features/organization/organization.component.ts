@@ -6,34 +6,14 @@ import { IconComponent } from '../../core/icon.component';
 import { ROLE_LABELS, TenantRole } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 
-interface TenantView { id: string; code: string; name: string; active: boolean; createdAt: string; members: number; }
 interface MemberView { membershipId: string; userId: string; email: string; fullName: string; role: TenantRole; enabled: boolean; since: string; }
 
 @Component({
   selector: 'app-organization',
   imports: [FormsModule, IconComponent],
   template: `
-    <div class="page">
-      <div class="page-header"><h1>Organizzazione</h1></div>
-
-      @if (tenant(); as t) {
-        <section class="card stack">
-          <h2>Dati dell'organizzazione</h2>
-          <div class="grid-2">
-            <label class="field">Codice<input [value]="t.code" disabled /></label>
-            <label class="field">Nome
-              <input name="tname" [(ngModel)]="name" [disabled]="!auth.can('OWNER')" />
-            </label>
-          </div>
-          <p class="muted">Creata il {{ date(t.createdAt) }} · {{ t.members }} membri · {{ t.active ? 'attiva' : 'disattivata' }}</p>
-          @if (auth.can('OWNER')) {
-            <div><button class="btn primary" (click)="rename()" [disabled]="!name.trim() || name === t.name">Salva nome</button></div>
-          }
-        </section>
-      }
-
-      <section class="card stack" style="margin-top:16px">
-        <h2>Membri</h2>
+      <section class="card stack">
+        <h2>Utenti</h2>
         @if (auth.can('ADMIN')) {
           <form class="add" (ngSubmit)="add()">
             <input type="email" name="email" [(ngModel)]="newEmail" placeholder="Email" required />
@@ -67,12 +47,11 @@ interface MemberView { membershipId: string; userId: string; email: string; full
                     }
                   </td>
                 </tr>
-              } @empty { <tr><td colspan="5" class="muted">Nessun membro.</td></tr> }
+              } @empty { <tr><td colspan="5" class="muted">Nessun utente.</td></tr> }
             </tbody>
           </table>
         </div>
       </section>
-    </div>
   `,
   styles: [`
     .add { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -90,18 +69,12 @@ export class OrganizationComponent implements OnInit {
 
   protected readonly labels = ROLE_LABELS;
   protected readonly roles: TenantRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
-  protected tenant = signal<TenantView | null>(null);
   protected members = signal<MemberView[]>([]);
-  protected name = '';
   protected newEmail = '';
   protected newName = '';
   protected newRole: TenantRole = 'MEMBER';
 
   ngOnInit(): void {
-    this.api.get<TenantView>('/tenant').subscribe({
-      next: (t) => { this.tenant.set(t); this.name = t.name; },
-      error: (e) => this.toast.error(errorMessage(e)),
-    });
     this.loadMembers();
   }
 
@@ -112,17 +85,10 @@ export class OrganizationComponent implements OnInit {
     });
   }
 
-  protected rename(): void {
-    this.api.put<TenantView>('/tenant', { name: this.name.trim() }).subscribe({
-      next: (t) => { this.tenant.set(t); this.toast.ok('Nome aggiornato'); this.auth.loadProfile().subscribe(); },
-      error: (e) => this.toast.error(errorMessage(e)),
-    });
-  }
-
   protected add(): void {
     const body = { email: this.newEmail.trim(), fullName: this.newName.trim() || null, role: this.newRole };
     this.api.post<MemberView>('/tenant/members', body).subscribe({
-      next: () => { this.newEmail = ''; this.newName = ''; this.toast.ok('Membro aggiunto'); this.loadMembers(); },
+      next: () => { this.newEmail = ''; this.newName = ''; this.toast.ok('Utente aggiunto'); this.loadMembers(); },
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }
@@ -137,7 +103,7 @@ export class OrganizationComponent implements OnInit {
   protected remove(m: MemberView): void {
     if (!confirm(`Rimuovere ${m.fullName} (${m.email}) dall'organizzazione?`)) return;
     this.api.delete(`/tenant/members/${m.membershipId}`).subscribe({
-      next: () => { this.toast.ok('Membro rimosso'); this.loadMembers(); },
+      next: () => { this.toast.ok('Utente rimosso'); this.loadMembers(); },
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }

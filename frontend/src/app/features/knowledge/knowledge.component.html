@@ -1,9 +1,4 @@
-<div class="page">
-  <div class="page-header">
-    <h1>Conoscenza</h1>
-    @if (auth.can('MEMBER')) { <button class="btn" (click)="newNote()"><app-icon name="plus" /> Nuova nota</button> }
-  </div>
-
+<div class="kpage">
   <section class="hero">
     <div class="sphere-wrap" [class.clickable]="canListen" (click)="canListen && listen()"
          [title]="canListen ? (listening() ? 'Interrompi ascolto' : 'Tocca e parla') : ''">
@@ -64,40 +59,18 @@
     </form>
   </section>
 
-  <div class="kb">
-    <aside class="card list">
-      <input placeholder="Cerca nelle note" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
-      @if (tags().length) {
-        <div class="tags">
-          @for (t of tags(); track t) {
-            <button class="tag" [class.on]="tag() === t" (click)="tag.set(tag() === t ? null : t)">#{{ t }}</button>
-          }
-        </div>
-      }
-      @for (n of filtered(); track n.id) {
-        <button class="item" [class.sel]="note()?.id === n.id" (click)="open(n.id)">
-          <strong>{{ n.title }}</strong>
-          <span class="muted">{{ n.excerpt }}</span>
-        </button>
-      } @empty {
-        @if (!notes().length) {
-          <div class="empty">
-            <p class="muted">Nessuna nota ancora.</p>
-            @if (auth.can('ADMIN')) { <button class="btn primary" (click)="seed()">Importa note iniziali CTD</button> }
-          </div>
-        } @else { <p class="muted">Nessun risultato.</p> }
-      }
-    </aside>
+</div>
 
-    <article class="card reader" id="note-reader">
-      @if (note(); as n) {
+@if (note(); as n) {
+  <div class="drawer-scrim" (click)="note.set(null)"></div>
+    <article class="drawer" aria-label="Nota">
         <div class="row head">
           <h2>{{ n.title }}</h2>
           <span class="spacer"></span>
           @if (auth.can('MEMBER')) { <button class="btn small" (click)="edit(n)"><app-icon name="edit" [size]="14" /> Modifica</button> }
           @if (auth.can('ADMIN')) { <button class="btn small danger icon" (click)="remove(n)" title="Elimina"><app-icon name="trash" [size]="14" /></button> }
+          <button class="btn small icon" (click)="note.set(null)" title="Chiudi"><app-icon name="x" [size]="14" /></button>
         </div>
-        @if (n.tags.length) { <div class="tags">@for (t of n.tags; track t) { <span class="tag">#{{ t }}</span> }</div> }
         <div class="md" [innerHTML]="html()" (click)="onContentClick($event)"></div>
         @if (n.sources.length) {
           <h3>Fonti</h3>
@@ -116,18 +89,15 @@
           }
         </div>
         <p class="muted small">Aggiornata il {{ date(n.updatedAt) }}{{ n.createdBy ? ' · creata da ' + n.createdBy : '' }}</p>
-      } @else {
-        <div class="none muted"><app-icon name="brain" [size]="36" /><p>Seleziona una nota o apri il grafo.</p></div>
-      }
     </article>
-  </div>
-</div>
+}
 
 @if (graph(); as g) {
   <div class="graph-overlay">
     <div class="graph-bar">
       <strong>Grafo della conoscenza</strong>
       <span class="muted">{{ g.nodes.length }} note · {{ g.links.length }} collegamenti · trascina, scorri per lo zoom, clic per aprire</span>
+      @if (auth.can('MEMBER')) { <button class="btn small" (click)="newNote()"><app-icon name="plus" [size]="14" /> Nuova nota</button> }
       <button class="btn small" (click)="graph.set(null)"><app-icon name="x" [size]="14" /> Chiudi (Esc)</button>
     </div>
     <app-graph [graph]="g" (openNote)="fromGraph($event)" />

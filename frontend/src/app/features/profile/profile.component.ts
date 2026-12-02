@@ -3,7 +3,6 @@ import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../core/icon.component';
-import { ROLE_LABELS, TenantSummary } from '../../core/models';
 import { ToastService } from '../../core/toast.service';
 import { MailboxFormComponent, MailboxView } from './mailbox-form.component';
 
@@ -13,9 +12,6 @@ interface TestResult { imapOk: boolean; smtpOk: boolean; message: string; }
   selector: 'app-profile',
   imports: [FormsModule, IconComponent, MailboxFormComponent],
   template: `
-    <div class="page">
-      <div class="page-header"><h1>Profilo</h1></div>
-
       <div class="grid-2 top">
         <form class="card stack" (ngSubmit)="saveName()">
           <h2>Dati personali</h2>
@@ -53,26 +49,6 @@ interface TestResult { imapOk: boolean; smtpOk: boolean; message: string; }
         @if (formVisible()) { <app-mailbox-form (saved)="onSaved()" /> }
       </section>
 
-      <section class="card stack mt">
-        <h2>Le mie organizzazioni</h2>
-        <div class="table-wrap">
-          <table class="table">
-            <thead><tr><th>Codice</th><th>Nome</th><th>Ruolo</th><th></th></tr></thead>
-            <tbody>
-              @for (t of auth.user()?.tenants ?? []; track t.id) {
-                <tr>
-                  <td>{{ t.code }}</td><td>{{ t.name }}</td><td>{{ labels[t.role] }}</td>
-                  <td class="right">
-                    @if (t.id === auth.tenant()?.id) { <span class="badge ok">Attiva</span> }
-                    @else { <button class="btn small" (click)="switchTo(t)">Passa a questa</button> }
-                  </td>
-                </tr>
-              } @empty { <tr><td colspan="4" class="muted">Nessuna organizzazione.</td></tr> }
-            </tbody>
-          </table>
-        </div>
-      </section>
-    </div>
   `,
   styles: [`
     .top { align-items: start; }
@@ -90,7 +66,6 @@ export class ProfileComponent implements OnInit {
   private toast = inject(ToastService);
   protected auth = inject(AuthService);
 
-  protected readonly labels = ROLE_LABELS;
   protected fullName = this.auth.user()?.fullName ?? '';
   protected currentPassword = '';
   protected newPassword = '';
@@ -159,13 +134,6 @@ export class ProfileComponent implements OnInit {
         this.loadMailbox();
         setTimeout(() => this.formVisible.set(true));
       },
-      error: (e) => this.toast.error(errorMessage(e)),
-    });
-  }
-
-  protected switchTo(t: TenantSummary): void {
-    this.auth.switchTenant(t.id).subscribe({
-      next: () => this.toast.ok(`Organizzazione attiva: ${t.name}`),
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }

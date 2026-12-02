@@ -66,7 +66,7 @@ interface MailboxLite { configured: boolean; emailAddress: string | null; provid
               <a class="btn small" routerLink="/posta"><app-icon name="inbox" [size]="15" />Apri la posta</a>
             } @else {
               <p class="muted">Non hai ancora collegato la tua casella email.</p>
-              <a class="btn small primary" routerLink="/profilo">Collega casella</a>
+              <a class="btn small primary" routerLink="/impostazioni" [queryParams]="{ tab: 'account' }">Collega casella</a>
             }
           } @else { <p class="muted">Caricamento…</p> }
         </section>
