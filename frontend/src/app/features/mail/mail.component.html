@@ -94,13 +94,13 @@
   <div class="dialog-backdrop">
     <form class="dialog stack composer" (ngSubmit)="send()">
       <h2>Nuovo messaggio</h2>
-      <label class="field">A<input name="to" [ngModel]="c.to" (ngModelChange)="patchCompose(x => x.to = $event)" placeholder="indirizzi separati da virgola" /></label>
+      <label class="field">A<input name="to" [ngModel]="c.to" (ngModelChange)="patchCompose('to', $event)" placeholder="indirizzi separati da virgola" /></label>
       <div class="row two">
-        <label class="field">Cc<input name="cc" [ngModel]="c.cc" (ngModelChange)="patchCompose(x => x.cc = $event)" /></label>
-        <label class="field">Ccn<input name="bcc" [ngModel]="c.bcc" (ngModelChange)="patchCompose(x => x.bcc = $event)" /></label>
+        <label class="field">Cc<input name="cc" [ngModel]="c.cc" (ngModelChange)="patchCompose('cc', $event)" /></label>
+        <label class="field">Ccn<input name="bcc" [ngModel]="c.bcc" (ngModelChange)="patchCompose('bcc', $event)" /></label>
       </div>
-      <label class="field">Oggetto<input name="subject" [ngModel]="c.subject" (ngModelChange)="patchCompose(x => x.subject = $event)" /></label>
-      <label class="field">Messaggio<textarea name="body" rows="12" [ngModel]="c.body" (ngModelChange)="patchCompose(x => x.body = $event)"></textarea></label>
+      <label class="field">Oggetto<input name="subject" [ngModel]="c.subject" (ngModelChange)="patchCompose('subject', $event)" /></label>
+      <label class="field">Messaggio<textarea name="body" rows="12" [ngModel]="c.body" (ngModelChange)="patchCompose('body', $event)"></textarea></label>
       <div class="row">
         <label class="btn small"><app-icon name="paperclip" [size]="14" /> Allega file<input type="file" multiple hidden (change)="addFiles($event)" /></label>
         @for (f of c.files; track $index) {

@@ -115,27 +115,27 @@
   <div class="dialog-backdrop">
     <form class="dialog stack" (ngSubmit)="save()">
       <h2>{{ d.id ? 'Modifica evento' : 'Nuovo evento' }}</h2>
-      <label class="field">Titolo<input name="title" [ngModel]="d.title" (ngModelChange)="patch(x => x.title = $event)" required /></label>
-      <label class="row chk"><input type="checkbox" name="allDay" [ngModel]="d.allDay" (ngModelChange)="patch(x => x.allDay = $event)" /> Tutto il giorno</label>
+      <label class="field">Titolo<input name="title" [ngModel]="d.title" (ngModelChange)="patch('title', $event)" required /></label>
+      <label class="row chk"><input type="checkbox" name="allDay" [ngModel]="d.allDay" (ngModelChange)="patch('allDay', $event)" /> Tutto il giorno</label>
       <div class="row">
         @if (d.allDay) {
-          <label class="field">Dal<input type="date" name="startD" [ngModel]="d.start.slice(0, 10)" (ngModelChange)="patch(x => x.start = $event + 'T00:00')" /></label>
-          <label class="field">Al<input type="date" name="endD" [ngModel]="d.end.slice(0, 10)" (ngModelChange)="patch(x => x.end = $event + 'T00:00')" /></label>
+          <label class="field">Dal<input type="date" name="startD" [ngModel]="d.start.slice(0, 10)" (ngModelChange)="patch('start', $event + 'T00:00')" /></label>
+          <label class="field">Al<input type="date" name="endD" [ngModel]="d.end.slice(0, 10)" (ngModelChange)="patch('end', $event + 'T00:00')" /></label>
         } @else {
-          <label class="field">Inizio<input type="datetime-local" name="start" [ngModel]="d.start" (ngModelChange)="patch(x => x.start = $event)" /></label>
-          <label class="field">Fine<input type="datetime-local" name="end" [ngModel]="d.end" (ngModelChange)="patch(x => x.end = $event)" /></label>
+          <label class="field">Inizio<input type="datetime-local" name="start" [ngModel]="d.start" (ngModelChange)="patch('start', $event)" /></label>
+          <label class="field">Fine<input type="datetime-local" name="end" [ngModel]="d.end" (ngModelChange)="patch('end', $event)" /></label>
         }
       </div>
-      <label class="field">Luogo<input name="location" [ngModel]="d.location" (ngModelChange)="patch(x => x.location = $event)" /></label>
-      <label class="field">Descrizione<textarea name="desc" rows="3" [ngModel]="d.description" (ngModelChange)="patch(x => x.description = $event)"></textarea></label>
+      <label class="field">Luogo<input name="location" [ngModel]="d.location" (ngModelChange)="patch('location', $event)" /></label>
+      <label class="field">Descrizione<textarea name="desc" rows="3" [ngModel]="d.description" (ngModelChange)="patch('description', $event)"></textarea></label>
       <div class="row">
         <label class="field">Visibilità
-          <select name="vis" [ngModel]="d.visibility" (ngModelChange)="patch(x => x.visibility = $event)">
+          <select name="vis" [ngModel]="d.visibility" (ngModelChange)="patch('visibility', $event)">
             <option value="SHARED">Condiviso con tutti</option><option value="PRIVATE">Privato</option>
           </select>
         </label>
         <label class="field">Promemoria
-          <select name="rem" [ngModel]="d.reminder" (ngModelChange)="patch(x => x.reminder = $event)">
+          <select name="rem" [ngModel]="d.reminder" (ngModelChange)="patch('reminder', $event)">
             <option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30">30 minuti prima</option>
             <option value="60">1 ora prima</option><option value="1440">1 giorno prima</option>
           </select>
@@ -143,7 +143,7 @@
         <div class="field"><span>Colore</span>
           <div class="row colors">
             @for (c of colors; track c) {
-              <button type="button" class="swatch" [class.sel]="d.color === c" [style.background]="c" (click)="patch(x => x.color = c)" [attr.aria-label]="'Colore ' + c"></button>
+              <button type="button" class="swatch" [class.sel]="d.color === c" [style.background]="c" (click)="patch('color', c)" [attr.aria-label]="'Colore ' + c"></button>
             }
           </div>
         </div>
@@ -159,7 +159,7 @@
         <button type="button" class="btn small" (click)="addAttendee()"><app-icon name="plus" [size]="14" /> Aggiungi</button>
         <datalist id="members">@for (m of members(); track m.email) { <option [value]="m.email">{{ m.fullName }}</option> }</datalist>
       </div>
-      <label class="row chk"><input type="checkbox" name="notify" [ngModel]="d.notify" (ngModelChange)="patch(x => x.notify = $event)" /> Invia inviti via email</label>
+      <label class="row chk"><input type="checkbox" name="notify" [ngModel]="d.notify" (ngModelChange)="patch('notify', $event)" /> Invia inviti via email</label>
       <div class="actions">
         <button type="button" class="btn" (click)="draft.set(null)">Annulla</button>
         <button type="submit" class="btn primary" [disabled]="busy()">Salva</button>

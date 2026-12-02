@@ -259,8 +259,8 @@ export class MailComponent implements OnInit {
     });
   }
 
-  protected patchCompose(fn: (c: Compose) => void): void {
+  protected patchCompose<K extends keyof Compose>(key: K, value: Compose[K]): void {
     const c = this.compose();
-    if (c) { fn(c); this.compose.set({ ...c }); }
+    if (c) this.compose.set({ ...c, [key]: value });
   }
 }

@@ -1,4 +1,4 @@
-<div class="page" (keydown)="onKey($event)">
+<div class="page">
   <div class="page-header">
     <h1>Conoscenza</h1>
     @if (auth.can('MEMBER')) { <button class="btn" (click)="newNote()"><app-icon name="plus" /> Nuova nota</button> }
@@ -106,7 +106,7 @@
 </div>
 
 @if (graph(); as g) {
-  <div class="graph-overlay" (keydown.escape)="graph.set(null)">
+  <div class="graph-overlay">
     <div class="graph-bar">
       <strong>Grafo della conoscenza</strong>
       <span class="muted">{{ g.nodes.length }} note · {{ g.links.length }} collegamenti · trascina, scorri per lo zoom, clic per aprire</span>
@@ -120,12 +120,12 @@
   <div class="dialog-backdrop">
     <form class="dialog stack editor" (ngSubmit)="save()">
       <h2>{{ d.id ? 'Modifica nota' : 'Nuova nota' }}</h2>
-      <label class="field">Titolo<input name="title" [ngModel]="d.title" (ngModelChange)="patch(x => x.title = $event)" required /></label>
+      <label class="field">Titolo<input name="title" [ngModel]="d.title" (ngModelChange)="patch('title', $event)" required /></label>
       <label class="field">Contenuto (markdown, usa [[Titolo nota]] per collegare)
-        <textarea name="content" rows="14" [ngModel]="d.content" (ngModelChange)="patch(x => x.content = $event)"></textarea>
+        <textarea name="content" rows="14" [ngModel]="d.content" (ngModelChange)="patch('content', $event)"></textarea>
       </label>
-      <label class="field">Tag (separati da virgola)<input name="tags" [ngModel]="d.tags" (ngModelChange)="patch(x => x.tags = $event)" /></label>
-      <label class="field">Fonti (una per riga)<textarea name="sources" rows="3" [ngModel]="d.sources" (ngModelChange)="patch(x => x.sources = $event)"></textarea></label>
+      <label class="field">Tag (separati da virgola)<input name="tags" [ngModel]="d.tags" (ngModelChange)="patch('tags', $event)" /></label>
+      <label class="field">Fonti (una per riga)<textarea name="sources" rows="3" [ngModel]="d.sources" (ngModelChange)="patch('sources', $event)"></textarea></label>
       <div class="actions">
         <button type="button" class="btn" (click)="draft.set(null)">Annulla</button>
         <button type="submit" class="btn primary">Salva</button>

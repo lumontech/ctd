@@ -311,8 +311,8 @@ export class CalendarComponent implements OnInit {
     return s === 'ACCEPTED' ? 'ok' : s === 'DECLINED' ? 'err' : s === 'TENTATIVE' ? 'warn' : '';
   }
 
-  protected patch(fn: (d: Draft) => void): void {
+  protected patch<K extends keyof Draft>(key: K, value: Draft[K]): void {
     const d = this.draft();
-    if (d) { fn(d); this.draft.set({ ...d }); }
+    if (d) this.draft.set({ ...d, [key]: value });
   }
 }

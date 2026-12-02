@@ -28,6 +28,7 @@ type Recognition = {
   imports: [FormsModule, IconComponent, SphereComponent, GraphComponent],
   templateUrl: './knowledge.component.html',
   styleUrl: './knowledge.component.scss',
+  host: { '(document:keydown.escape)': 'graph.set(null)' },
 })
 export class KnowledgeComponent implements OnInit, OnDestroy {
   private api = inject(ApiService);
@@ -159,12 +160,6 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
     else this.newNote(n.title);
   }
 
-  protected onKey(e: KeyboardEvent): void {
-    if (e.key === 'Escape') {
-      if (this.graph()) this.graph.set(null);
-    }
-  }
-
   // ---------- note ----------
 
   protected open(id: string): void {
@@ -237,9 +232,9 @@ export class KnowledgeComponent implements OnInit, OnDestroy {
     });
   }
 
-  protected patch(fn: (d: Draft) => void): void {
+  protected patch<K extends keyof Draft>(key: K, value: Draft[K]): void {
     const d = this.draft();
-    if (d) { fn(d); this.draft.set({ ...d }); }
+    if (d) this.draft.set({ ...d, [key]: value });
   }
 
   protected date(iso: string): string {
