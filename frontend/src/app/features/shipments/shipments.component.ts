@@ -60,6 +60,8 @@ export class ShipmentsComponent implements OnInit, OnDestroy {
   protected showStatusMenu = signal(false);
   protected columnDialog = signal<{ id: string | null; label: string; type: ColumnType; options: string } | null>(null);
   protected detail = signal<Row | null>(null);
+  protected record = signal<Record<string, unknown> | null>(null);
+  protected savingRecord = signal(false);
   protected history = signal<ShipmentEventView[]>([]);
   protected bulkStatus = '';
 
@@ -140,16 +142,37 @@ export class ShipmentsComponent implements OnInit, OnDestroy {
 
   // ---------- righe ----------
 
-  protected addRow(): void {
-    this.api.post<Row>('/shipments', {}).subscribe({
+  /** Colonne compilabili nel modulo "Inserisci record" (nell'ordine della griglia). */
+  protected recordColumns = computed(() => this.columns().filter((c) => c.editable && c.key !== 'reference'));
+
+  protected openRecord(): void {
+    const draft: Record<string, unknown> = {};
+    for (const c of this.recordColumns()) {
+      draft[c.key] = c.type === 'CHECKBOX' ? false : c.key === 'status' ? (c.options.includes('DRAFT') ? 'DRAFT' : c.options[0] ?? '') : '';
+    }
+    this.record.set(draft);
+  }
+
+  protected saveRecord(): void {
+    const rec = this.record();
+    if (!rec || this.savingRecord()) return;
+    const fields: Record<string, unknown> = {};
+    for (const c of this.recordColumns()) {
+      const v = rec[c.key];
+      if (c.type === 'CHECKBOX') { if (v) fields[c.key] = true; continue; }
+      const value = fromEditor(c, String(v ?? ''));
+      if (value !== null) fields[c.key] = value;
+    }
+    this.savingRecord.set(true);
+    this.api.post<Row>('/shipments', fields).subscribe({
       next: (r) => {
-        this.rows.update((l) => [r, ...l]);
-        this.total.update((t) => t + 1);
-        const c = this.visible().findIndex((x) => x.editable);
-        this.active.set({ r: 0, c: Math.max(0, c) });
-        this.focusGrid();
+        this.savingRecord.set(false);
+        this.record.set(null);
+        this.toast.ok(`Record ${r.reference} inserito`);
+        this.page.set(0);
+        this.load();
       },
-      error: (e) => this.toast.error(errorMessage(e)),
+      error: (e) => { this.savingRecord.set(false); this.toast.error(errorMessage(e)); },
     });
   }
 

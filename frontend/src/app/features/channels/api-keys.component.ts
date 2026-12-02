@@ -1,9 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
 import { ToastService } from '../../core/toast.service';
-import { ChannelView, CreatedKey, KeyView, copy, fmt } from '../channels/channel-models';
+import { ChannelView, CreatedKey, KeyView, copy, fmt } from './channel-models';
 
 interface DayCount { day: string; calls: number; errors: number; }
 interface KeyCount { keyId: string; name: string; calls: number; errors: number; avgMs: number | null; }
@@ -15,29 +15,35 @@ const SCOPE_LABELS: Partial<Record<string, string>> = {
   'calendar:read': 'Calendario – lettura', 'calendar:write': 'Calendario – scrittura',
 };
 
-/** Pannello API: chiavi, statistiche di utilizzo e documentazione delle API pubbliche. */
+/** Sezioni "Chiavi API" e "Utilizzo e documentazione" della pagina Canali (ex Pannello API). */
 @Component({
-  selector: 'app-api-panel',
+  selector: 'app-api-keys',
   imports: [FormsModule, IconComponent],
-  templateUrl: './api-panel.component.html',
-  styleUrl: './api-panel.component.scss',
+  templateUrl: './api-keys.component.html',
+  styleUrls: ['./cards.scss', './api-keys.component.scss'],
 })
-export class ApiPanelComponent implements OnInit {
+export class ApiKeysComponent implements OnInit {
   private api = inject(ApiService);
   private toast = inject(ToastService);
+
+  /** Canali del tenant (servono quelli in ingresso per collegare una chiave). */
+  readonly channels = input<ChannelView[]>([]);
 
   protected readonly fmt = fmt;
   protected readonly origin = location.origin;
   protected readonly scopeLabels = SCOPE_LABELS;
 
-  protected tab = signal<'keys' | 'usage' | 'docs'>('keys');
   protected keys = signal<KeyView[]>([]);
   protected scopes = signal<string[]>([]);
-  protected pushChannels = signal<ChannelView[]>([]);
   protected usage = signal<Usage | null>(null);
   protected days = signal(30);
   protected creating = signal(false);
   protected secret = signal<string | null>(null);
+  protected selected = signal<KeyView | null>(null);
+  protected panel = signal<'usage' | 'docs' | null>(null);
+
+  protected pushChannels = computed(() => this.channels().filter((c) => c.kind === 'PUSH_API'));
+  protected activeKeys = computed(() => this.keys().filter((k) => k.active && !this.expired(k)).length);
 
   protected form = { name: '', scopes: new Set<string>(['shipments:read']), channelId: '', expiresAt: '' };
 
@@ -66,18 +72,21 @@ export class ApiPanelComponent implements OnInit {
   });
 
   ngOnInit(): void {
-    this.loadKeys();
+    this.reload();
     this.api.get<string[]>('/api-keys/scopes').subscribe((s) => this.scopes.set(s));
-    this.api.get<ChannelView[]>('/channels').subscribe((c) => this.pushChannels.set(c.filter((x) => x.kind === 'PUSH_API')));
+    this.loadUsage();
   }
 
-  protected select(t: 'keys' | 'usage' | 'docs'): void {
-    this.tab.set(t);
-    if (t === 'usage') this.loadUsage();
-  }
-
-  private loadKeys(): void {
-    this.api.get<KeyView[]>('/api-keys').subscribe({ next: (k) => this.keys.set(k), error: (e) => this.toast.error(errorMessage(e)) });
+  /** Ricarica le chiavi (usato anche dalla pagina Canali dopo modifiche ai canali). */
+  reload(): void {
+    this.api.get<KeyView[]>('/api-keys').subscribe({
+      next: (k) => {
+        this.keys.set(k);
+        const sel = this.selected();
+        if (sel) this.selected.set(k.find((x) => x.id === sel.id) ?? null);
+      },
+      error: (e) => this.toast.error(errorMessage(e)),
+    });
   }
 
   protected loadUsage(): void {
@@ -90,6 +99,11 @@ export class ApiPanelComponent implements OnInit {
   protected setDays(d: number): void {
     this.days.set(d);
     this.loadUsage();
+  }
+
+  protected openPanel(p: 'usage' | 'docs'): void {
+    this.panel.set(p);
+    if (p === 'usage') this.loadUsage();
   }
 
   protected toggleScope(s: string): void {
@@ -108,7 +122,7 @@ export class ApiPanelComponent implements OnInit {
       name: this.form.name.trim(), scopes: [...this.form.scopes], channelId: this.form.channelId || null,
       expiresAt: this.form.expiresAt ? new Date(this.form.expiresAt + 'T23:59:59').toISOString() : null,
     }).subscribe({
-      next: (r) => { this.secret.set(r.secret); this.loadKeys(); },
+      next: (r) => { this.secret.set(r.secret); this.reload(); },
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }
@@ -116,7 +130,7 @@ export class ApiPanelComponent implements OnInit {
   protected setActive(k: KeyView, active: boolean): void {
     if (!active && !confirm(`Revocare la chiave "${k.name}"?`)) return;
     this.api.post<KeyView>(`/api-keys/${k.id}/${active ? 'activate' : 'revoke'}`).subscribe({
-      next: () => { this.toast.ok(active ? 'Chiave riattivata' : 'Chiave revocata'); this.loadKeys(); },
+      next: () => { this.toast.ok(active ? 'Chiave riattivata' : 'Chiave revocata'); this.reload(); },
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }
@@ -124,7 +138,7 @@ export class ApiPanelComponent implements OnInit {
   protected remove(k: KeyView): void {
     if (!confirm(`Eliminare definitivamente la chiave "${k.name}"?`)) return;
     this.api.delete<void>(`/api-keys/${k.id}`).subscribe({
-      next: () => { this.toast.ok('Chiave eliminata'); this.loadKeys(); },
+      next: () => { this.toast.ok('Chiave eliminata'); this.selected.set(null); this.reload(); },
       error: (e) => this.toast.error(errorMessage(e)),
     });
   }

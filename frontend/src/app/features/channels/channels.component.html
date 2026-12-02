@@ -1,45 +1,60 @@
 <div class="page">
   <div class="page-header">
     <h1>Canali</h1>
-    <span class="muted">Le API che compilano automaticamente le spedizioni e i server email degli utenti</span>
+    <span class="muted">API che compilano le spedizioni, server email degli utenti e chiavi per i sistemi esterni</span>
   </div>
 
-  <div class="layout" [class.editing]="draft()">
-    <div class="list stack">
-      @for (g of grouped(); track g.kind) {
-        <section class="card">
-          <div class="group-head">
-            <h2>{{ kindLabels[g.kind] }}</h2>
-            <button class="btn small" (click)="create(g.kind)"><app-icon name="plus" [size]="15" />Nuovo</button>
-          </div>
-          <p class="muted hint">{{ kindHints[g.kind] }}</p>
-          @for (c of g.items; track c.id) {
-            <button class="item" [class.sel]="draft()?.id === c.id" (click)="edit(c)">
-              <span class="item-name">
-                <strong>{{ c.name }}</strong>
-                @if (!c.active) { <span class="badge">disattivo</span> }
-              </span>
+  @for (g of grouped(); track g.kind) {
+    <section class="section">
+      <div class="section-head">
+        <h2>{{ kindLabels[g.kind] }}</h2>
+        <span class="muted">{{ kindHints[g.kind] }}</span>
+      </div>
+      <div class="tiles">
+        @for (c of g.items; track c.id) {
+          <button class="tile" [class.off]="!c.active" (click)="edit(c)">
+            <div class="tile-top">
+              <span class="tile-icon"><app-icon [name]="kindIcons[c.kind]" [size]="18" /></span>
+              @if (!c.active) { <span class="badge">disattivo</span> }
+              @else if (c.kind === 'PULL_API' && c.lastStatus) {
+                <span class="badge" [class.ok]="c.lastStatus === 'OK'" [class.err]="c.lastStatus !== 'OK'">{{ c.lastStatus }}</span>
+              } @else { <span class="badge ok">attivo</span> }
+            </div>
+            <span class="tile-name" [title]="c.name">{{ c.name }}</span>
+            <div class="tile-meta">
               @switch (c.kind) {
                 @case ('PULL_API') {
-                  <span class="muted small">
-                    @if (c.lastStatus) { <span class="badge" [class.ok]="c.lastStatus === 'OK'" [class.err]="c.lastStatus !== 'OK'">{{ c.lastStatus }}</span> }
-                    ultima sincr. {{ fmt(c.lastSyncAt) }} · ogni {{ c.pollMinutes ?? '—' }} min
-                  </span>
+                  <span class="mono" [title]="c.config.url || ''">{{ c.config.url || '—' }}</span>
+                  <span>Ultima sincr.: {{ fmt(c.lastSyncAt) }}</span>
+                  <span>Ogni {{ c.pollMinutes ?? '—' }} min</span>
                 }
-                @case ('EMAIL_PROVIDER') { <span class="muted small mono">{{ c.config.imapHost }} · {{ c.config.smtpHost }}</span> }
-                @default { <span class="muted small">{{ c.description || 'Riceve dati su /api/v1/shipments' }}</span> }
+                @case ('EMAIL_PROVIDER') {
+                  <span class="mono">IMAP {{ c.config.imapHost }}:{{ c.config.imapPort }}</span>
+                  <span class="mono">SMTP {{ c.config.smtpHost }}:{{ c.config.smtpPort }}</span>
+                }
+                @default {
+                  <span>{{ c.description || 'Riceve dati su /api/v1/shipments' }}</span>
+                  <span>Chiavi: {{ keyCount(c.id) }}</span>
+                }
               }
-            </button>
-          } @empty {
-            <p class="muted small">Nessun canale.</p>
-          }
-        </section>
-      }
-    </div>
+            </div>
+          </button>
+        }
+        <button class="tile add" (click)="create(g.kind)">
+          <span class="tile-icon"><app-icon name="plus" [size]="18" /></span>
+          <strong>{{ addLabels[g.kind] }}</strong>
+        </button>
+      </div>
+    </section>
+  }
 
-    @if (draft(); as d) {
-      <section class="card editor stack">
-        <div class="group-head">
+  <app-api-keys [channels]="channels()" />
+</div>
+
+@if (draft(); as d) {
+  <div class="dialog-backdrop">
+    <section class="dialog wide stack editor" role="dialog" [attr.aria-label]="d.id ? d.name : 'Nuovo canale'">
+        <div class="dialog-head">
           <h2>{{ d.id ? d.name : 'Nuovo canale' }} <span class="badge">{{ kindLabels[d.kind] }}</span></h2>
           <button class="btn icon" (click)="close()" aria-label="Chiudi"><app-icon name="x" /></button>
         </div>
@@ -255,7 +270,6 @@
           }
           <button class="btn primary" (click)="save()" [disabled]="busy() || !d.name.trim()">Salva</button>
         </div>
-      </section>
-    }
+    </section>
   </div>
-</div>
+}

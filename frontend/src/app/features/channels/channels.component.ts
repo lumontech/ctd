@@ -1,8 +1,9 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService, errorMessage } from '../../core/api.service';
 import { IconComponent } from '../../core/icon.component';
 import { ToastService } from '../../core/toast.service';
+import { ApiKeysComponent } from './api-keys.component';
 import {
   ChannelConfig, ChannelKind, ChannelView, CreatedKey, EmailPreset, KIND_HINTS, KIND_LABELS, KeyView, SyncLog,
   SyncResult, TestResult, copy, fmt,
@@ -19,12 +20,12 @@ interface Draft {
   headers: Pair[]; mapping: Pair[]; secret: string; clearSecret: boolean; hasSecret: boolean; pollMinutes: number | null;
 }
 
-/** Pannello "Canali": API che compilano le spedizioni e provider email (Aruba, Aruba Business…). */
+/** Pagina "Canali": API che compilano le spedizioni, provider email (Aruba, Aruba Business…) e chiavi API, tutto a schede. */
 @Component({
   selector: 'app-channels',
-  imports: [FormsModule, IconComponent],
+  imports: [FormsModule, IconComponent, ApiKeysComponent],
   templateUrl: './channels.component.html',
-  styleUrl: './channels.component.scss',
+  styleUrls: ['./cards.scss', './channels.component.scss'],
 })
 export class ChannelsComponent implements OnInit {
   private api = inject(ApiService);
@@ -35,6 +36,11 @@ export class ChannelsComponent implements OnInit {
   protected readonly kindHints = KIND_HINTS;
   protected readonly fmt = fmt;
   protected readonly origin = location.origin;
+  protected readonly kindIcons: Record<ChannelKind, string> = { PUSH_API: 'download', PULL_API: 'refresh', EMAIL_PROVIDER: 'mail' };
+  protected readonly addLabels: Record<ChannelKind, string> = {
+    PUSH_API: 'Nuova API in ingresso', PULL_API: 'Nuova API da interrogare', EMAIL_PROVIDER: 'Nuovo provider email',
+  };
+  private apiKeys = viewChild(ApiKeysComponent);
 
   protected channels = signal<ChannelView[]>([]);
   protected columns = signal<ColumnLite[]>([]);
@@ -77,6 +83,11 @@ export class ChannelsComponent implements OnInit {
 
   private loadKeys(): void {
     this.api.get<KeyView[]>('/api-keys').subscribe((k) => this.keys.set(k));
+    this.apiKeys()?.reload();
+  }
+
+  protected keyCount(channelId: string): number {
+    return this.keys().filter((k) => k.channelId === channelId && k.active).length;
   }
 
   protected columnLabel(key: string): string {

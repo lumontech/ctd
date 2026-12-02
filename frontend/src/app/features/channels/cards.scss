@@ -1,0 +1,34 @@
+/* Schede in griglia (4 colonne) condivise da Canali e Chiavi API. */
+.section { margin-bottom: 26px; }
+.section-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.section-head h2 { margin: 0; font-size: 16px; }
+.section-head .muted { font-size: 12.5px; }
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tile { display: flex; flex-direction: column; gap: 8px; min-height: 138px; min-width: 0; text-align: left; padding: 14px; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .15s; }
+.tile:hover { border-color: var(--primary); box-shadow: 0 4px 14px rgb(0 0 0 / 8%); transform: translateY(-1px); }
+.tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.tile.off { opacity: .65; }
+.tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tile-icon { width: 36px; height: 36px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  background: var(--primary-soft); color: var(--primary); }
+.tile-name { font-weight: 600; font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: var(--text-2); min-width: 0; }
+.tile-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile-foot { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+.tile.add { align-items: center; justify-content: center; border-style: dashed; color: var(--text-2); background: transparent; }
+.tile.add:hover { color: var(--primary); }
+.tile.add .tile-icon { background: var(--surface-2); color: inherit; }
+.mono { font-family: var(--mono); }
+.small { font-size: 12px; }
+.grow { flex: 1; min-width: 0; }
+.dialog.wide { width: min(980px, 100%); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dialog-head h2 { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.secret { border: 1px solid var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.secret code { word-break: break-all; }
+.stack.tight { gap: 6px; }
+.label { font-size: 13px; color: var(--text-2); }
+pre.code { margin: 0; white-space: pre-wrap; word-break: break-all; }
+@media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .tiles { grid-template-columns: 1fr; } }

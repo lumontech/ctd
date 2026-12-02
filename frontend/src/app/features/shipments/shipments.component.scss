@@ -56,3 +56,10 @@ textarea.editor { position: absolute; left: 0; top: 0; height: 96px; z-index: 5;
 .history li { border-left: 2px solid var(--border); padding-left: 10px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .dialog .actions { align-items: center; }
 @media (max-width: 600px) { .fields { grid-template-columns: 1fr; } .grid-wrap { max-height: calc(100vh - 300px); } }
+.dialog.record { width: min(760px, 100%); }
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dialog-head h2 { margin: 0; }
+.small-note { font-size: 12.5px; margin: 0; }
+.record .fields { margin-bottom: 0; }
+.record .field.full { grid-column: 1 / -1; }
+.record .field.check-field { flex-direction: row; align-items: center; gap: 8px; color: var(--text); align-self: end; min-height: 34px; }

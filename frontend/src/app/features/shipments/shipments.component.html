@@ -3,10 +3,7 @@
     <h1>Spedizioni</h1>
     <span class="muted">{{ total() }} righe</span>
     @if (canEdit()) {
-      <button class="btn primary" (click)="addRow()"><app-icon name="plus" />Riga</button>
-    }
-    @if (isAdmin()) {
-      <button class="btn" (click)="openColumnDialog()"><app-icon name="plus" />Colonna</button>
+      <button class="btn primary" (click)="openRecord()"><app-icon name="plus" />Inserisci record</button>
     }
     <button class="btn" (click)="exportCsv()"><app-icon name="download" />CSV</button>
   </div>
@@ -160,6 +157,50 @@
     <button class="btn small" (click)="goPage(page() + 1)" [disabled]="page() >= pages() - 1">›</button>
   </div>
 </div>
+
+@if (record(); as rec) {
+  <div class="dialog-backdrop">
+    <form class="dialog record stack" (ngSubmit)="saveRecord()" role="dialog" aria-label="Inserisci record">
+      <div class="dialog-head">
+        <h2>Inserisci record</h2>
+        <button type="button" class="btn icon" (click)="record.set(null)" aria-label="Chiudi"><app-icon name="x" /></button>
+      </div>
+      <p class="muted small-note">Compila i campi che conosci: gli altri si possono aggiungere dopo direttamente nella griglia. Il riferimento viene assegnato in automatico.</p>
+      <div class="fields">
+        @for (c of recordColumns(); track c.key) {
+          <label class="field" [class.full]="c.type === 'LONGTEXT'" [class.check-field]="c.type === 'CHECKBOX'">
+            @switch (c.type) {
+              @case ('SELECT') {
+                {{ c.label }}
+                <select [name]="c.key" [(ngModel)]="rec[c.key]">
+                  @if (c.key !== 'status') { <option value="">—</option> }
+                  @for (o of c.options; track o) { <option [value]="o">{{ optionLabel(c, o) }}</option> }
+                </select>
+              }
+              @case ('CHECKBOX') {
+                <input type="checkbox" [name]="c.key" [(ngModel)]="rec[c.key]" /> {{ c.label }}
+              }
+              @case ('LONGTEXT') {
+                {{ c.label }}
+                <textarea rows="3" [name]="c.key" [(ngModel)]="rec[c.key]"></textarea>
+              }
+              @default {
+                {{ c.label }}
+                <input [type]="inputType(c)" [name]="c.key" [(ngModel)]="rec[c.key]"
+                       [attr.inputmode]="c.type === 'NUMBER' || c.type === 'CURRENCY' ? 'decimal' : null"
+                       [placeholder]="c.type === 'CURRENCY' ? '0,00' : ''" />
+              }
+            }
+          </label>
+        }
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" (click)="record.set(null)">Annulla</button>
+        <button type="submit" class="btn primary" [disabled]="savingRecord()">{{ savingRecord() ? 'Salvataggio…' : 'Inserisci' }}</button>
+      </div>
+    </form>
+  </div>
+}
 
 @if (columnDialog(); as d) {
   <div class="dialog-backdrop" (click)="columnDialog.set(null)">
