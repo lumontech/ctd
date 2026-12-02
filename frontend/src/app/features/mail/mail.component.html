@@ -1,0 +1,117 @@
+@if (configured() === false) {
+  <div class="page">
+    <div class="card empty">
+      <app-icon name="mail" [size]="40" />
+      <h1>Collega la tua casella email</h1>
+      <p class="muted">Per leggere e inviare la posta da qui imposta la tua casella (Aruba, Aruba Business, PEC o altro server).</p>
+      <a class="btn primary" routerLink="/profilo">Configura la casella</a>
+    </div>
+  </div>
+} @else if (configured()) {
+  <div class="mail" [attr.data-pane]="pane()">
+    <aside class="folders">
+      <button class="btn primary compose-btn" (click)="newMessage()"><app-icon name="edit" /> Scrivi</button>
+      <div class="addr muted">{{ address() }}</div>
+      @for (f of folders(); track f.fullName) {
+        <button class="folder" [class.active]="f.fullName === folder()" (click)="selectFolder(f)">
+          <app-icon [name]="icon(f)" [size]="16" /><span class="fname">{{ label(f) }}</span>
+          @if (f.unread) { <span class="count">{{ f.unread }}</span> }
+        </button>
+      }
+    </aside>
+
+    <section class="list">
+      <div class="list-head">
+        <button class="btn icon small mobile-only" (click)="pane.set('folders')" aria-label="Cartelle"><app-icon name="folder" [size]="16" /></button>
+        <form class="search" (ngSubmit)="search()">
+          <input name="q" placeholder="Cerca nella cartella" [(ngModel)]="query" />
+        </form>
+        <button class="btn icon small" (click)="loadList(); loadFolders()" title="Aggiorna"><app-icon name="refresh" [size]="16" /></button>
+      </div>
+      @if (loading()) { <p class="muted pad">Caricamento…</p> }
+      @for (m of page()?.messages ?? []; track m.uid) {
+        <button class="item" [class.unread]="!m.seen" [class.sel]="message()?.uid === m.uid" (click)="open(m)">
+          <div class="line1">
+            <span class="from">{{ who(m.from) || '(senza mittente)' }}</span>
+            <span class="date">{{ shortDate(m.date) }}</span>
+          </div>
+          <div class="line2">
+            @if (m.flagged) { <span class="star"><app-icon name="star" [size]="13" /></span> }
+            @if (m.hasAttachments) { <app-icon name="paperclip" [size]="13" /> }
+            <span class="subj">{{ m.subject || '(senza oggetto)' }}</span>
+          </div>
+        </button>
+      } @empty {
+        @if (!loading()) { <p class="muted pad">Nessun messaggio.</p> }
+      }
+      @if (page(); as p) {
+        <div class="pager">
+          <button class="btn small" [disabled]="pageIndex() === 0" (click)="goPage(-1)">‹</button>
+          <span class="muted">{{ pageIndex() + 1 }} / {{ pages() }} · {{ p.total }} messaggi</span>
+          <button class="btn small" [disabled]="pageIndex() + 1 >= pages()" (click)="goPage(1)">›</button>
+        </div>
+      }
+    </section>
+
+    <section class="reader">
+      @if (message(); as d) {
+        <div class="toolbar">
+          <button class="btn small mobile-only" (click)="pane.set('list')">‹ Elenco</button>
+          <button class="btn small" (click)="reply(d, false)"><app-icon name="reply" [size]="15" /> Rispondi</button>
+          <button class="btn small" (click)="reply(d, true)">Rispondi a tutti</button>
+          <button class="btn small" (click)="forward(d)"><app-icon name="send" [size]="15" /> Inoltra</button>
+          <button class="btn small" (click)="setFlags(d, { seen: !d.seen })">{{ d.seen ? 'Segna come non letto' : 'Segna come letto' }}</button>
+          <button class="btn small icon" [class.flag]="d.flagged" (click)="setFlags(d, { flagged: !d.flagged })" title="Contrassegna"><app-icon name="star" [size]="15" /></button>
+          <button class="btn small danger icon" (click)="remove(d)" title="Elimina"><app-icon name="trash" [size]="15" /></button>
+        </div>
+        <h2>{{ d.subject || '(senza oggetto)' }}</h2>
+        <div class="meta">
+          <div><strong>{{ who(d.from) }}</strong> <span class="muted">&lt;{{ d.from?.email }}&gt;</span></div>
+          <div class="muted">A: {{ list(d.to) }}</div>
+          @if (d.cc.length) { <div class="muted">Cc: {{ list(d.cc) }}</div> }
+          <div class="muted">{{ longDate(d.date) }}</div>
+        </div>
+        @if (d.attachments.length) {
+          <div class="atts">
+            @for (a of d.attachments; track a.index) {
+              <button class="att" (click)="download(d, a)"><app-icon name="paperclip" [size]="14" /> {{ a.filename }} <span class="muted">{{ size(a.size) }}</span></button>
+            }
+          </div>
+        }
+        @if (htmlDoc(); as doc) {
+          <iframe class="body" sandbox="" referrerpolicy="no-referrer" [srcdoc]="doc" title="Contenuto del messaggio"></iframe>
+        } @else {
+          <pre class="text">{{ d.text }}</pre>
+        }
+      } @else {
+        <div class="none muted"><app-icon name="mail" [size]="36" /><p>Seleziona un messaggio</p></div>
+      }
+    </section>
+  </div>
+}
+
+@if (compose(); as c) {
+  <div class="dialog-backdrop">
+    <form class="dialog stack composer" (ngSubmit)="send()">
+      <h2>Nuovo messaggio</h2>
+      <label class="field">A<input name="to" [ngModel]="c.to" (ngModelChange)="patchCompose(x => x.to = $event)" placeholder="indirizzi separati da virgola" /></label>
+      <div class="row two">
+        <label class="field">Cc<input name="cc" [ngModel]="c.cc" (ngModelChange)="patchCompose(x => x.cc = $event)" /></label>
+        <label class="field">Ccn<input name="bcc" [ngModel]="c.bcc" (ngModelChange)="patchCompose(x => x.bcc = $event)" /></label>
+      </div>
+      <label class="field">Oggetto<input name="subject" [ngModel]="c.subject" (ngModelChange)="patchCompose(x => x.subject = $event)" /></label>
+      <label class="field">Messaggio<textarea name="body" rows="12" [ngModel]="c.body" (ngModelChange)="patchCompose(x => x.body = $event)"></textarea></label>
+      <div class="row">
+        <label class="btn small"><app-icon name="paperclip" [size]="14" /> Allega file<input type="file" multiple hidden (change)="addFiles($event)" /></label>
+        @for (f of c.files; track $index) {
+          <span class="badge">{{ f.name }} ({{ size(f.size) }}) <button type="button" class="x" (click)="removeFile($index)" aria-label="Rimuovi">×</button></span>
+        }
+      </div>
+      <p class="muted small">La firma impostata nel profilo viene aggiunta automaticamente. Una copia viene salvata in "Inviata".</p>
+      <div class="actions">
+        <button type="button" class="btn" (click)="compose.set(null)">Annulla</button>
+        <button type="submit" class="btn primary" [disabled]="sending()"><app-icon name="send" [size]="15" /> {{ sending() ? 'Invio…' : 'Invia' }}</button>
+      </div>
+    </form>
+  </div>
+}

@@ -1,0 +1,261 @@
+<div class="page">
+  <div class="page-header">
+    <h1>Canali</h1>
+    <span class="muted">Le API che compilano automaticamente le spedizioni e i server email degli utenti</span>
+  </div>
+
+  <div class="layout" [class.editing]="draft()">
+    <div class="list stack">
+      @for (g of grouped(); track g.kind) {
+        <section class="card">
+          <div class="group-head">
+            <h2>{{ kindLabels[g.kind] }}</h2>
+            <button class="btn small" (click)="create(g.kind)"><app-icon name="plus" [size]="15" />Nuovo</button>
+          </div>
+          <p class="muted hint">{{ kindHints[g.kind] }}</p>
+          @for (c of g.items; track c.id) {
+            <button class="item" [class.sel]="draft()?.id === c.id" (click)="edit(c)">
+              <span class="item-name">
+                <strong>{{ c.name }}</strong>
+                @if (!c.active) { <span class="badge">disattivo</span> }
+              </span>
+              @switch (c.kind) {
+                @case ('PULL_API') {
+                  <span class="muted small">
+                    @if (c.lastStatus) { <span class="badge" [class.ok]="c.lastStatus === 'OK'" [class.err]="c.lastStatus !== 'OK'">{{ c.lastStatus }}</span> }
+                    ultima sincr. {{ fmt(c.lastSyncAt) }} · ogni {{ c.pollMinutes ?? '—' }} min
+                  </span>
+                }
+                @case ('EMAIL_PROVIDER') { <span class="muted small mono">{{ c.config.imapHost }} · {{ c.config.smtpHost }}</span> }
+                @default { <span class="muted small">{{ c.description || 'Riceve dati su /api/v1/shipments' }}</span> }
+              }
+            </button>
+          } @empty {
+            <p class="muted small">Nessun canale.</p>
+          }
+        </section>
+      }
+    </div>
+
+    @if (draft(); as d) {
+      <section class="card editor stack">
+        <div class="group-head">
+          <h2>{{ d.id ? d.name : 'Nuovo canale' }} <span class="badge">{{ kindLabels[d.kind] }}</span></h2>
+          <button class="btn icon" (click)="close()" aria-label="Chiudi"><app-icon name="x" /></button>
+        </div>
+
+        <div class="tabs">
+          <button [class.active]="tab() === 'config'" (click)="tab.set('config')">Configurazione</button>
+          @if (d.kind !== 'EMAIL_PROVIDER') {
+            <button [class.active]="tab() === 'mapping'" (click)="tab.set('mapping')">Mappatura campi</button>
+          }
+          @if (d.kind === 'PUSH_API' && d.id) {
+            <button [class.active]="tab() === 'keys'" (click)="tab.set('keys')">Chiavi ed endpoint</button>
+          }
+          @if (d.kind === 'PULL_API' && d.id) {
+            <button [class.active]="tab() === 'logs'" (click)="tab.set('logs')">Registro</button>
+          }
+        </div>
+
+        @switch (tab()) {
+          @case ('config') {
+            <div class="grid-2">
+              <label class="field">Nome<input [(ngModel)]="d.name" maxlength="150" required /></label>
+              <label class="field check"><input type="checkbox" [(ngModel)]="d.active" /> Attivo</label>
+            </div>
+            <label class="field">Descrizione<input [(ngModel)]="d.description" /></label>
+
+            @if (d.kind === 'PULL_API') {
+              <h3>API esterna</h3>
+              <div class="row wide">
+                <label class="field" style="width:110px">Metodo
+                  <select [(ngModel)]="d.config.method"><option>GET</option><option>POST</option></select>
+                </label>
+                <label class="field grow">URL<input [(ngModel)]="d.config.url" placeholder="https://api.fornitore.it/spedizioni" /></label>
+              </div>
+              <div class="grid-2">
+                <label class="field">Autenticazione
+                  <select [(ngModel)]="d.config.authType">
+                    <option value="NONE">Nessuna</option>
+                    <option value="BEARER">Token Bearer</option>
+                    <option value="HEADER">Chiave in un header</option>
+                    <option value="BASIC">Utente e password (Basic)</option>
+                  </select>
+                </label>
+                @if (d.config.authType === 'HEADER') {
+                  <label class="field">Nome header<input [(ngModel)]="d.config.authHeader" placeholder="X-Api-Key" /></label>
+                }
+                @if (d.config.authType === 'BASIC') {
+                  <label class="field">Utente<input [(ngModel)]="d.config.username" autocomplete="off" /></label>
+                }
+                @if (d.config.authType !== 'NONE') {
+                  <label class="field">{{ d.config.authType === 'BASIC' ? 'Password' : 'Token / chiave' }}
+                    <input type="password" [(ngModel)]="d.secret" autocomplete="new-password"
+                           [placeholder]="d.hasSecret ? 'Salvata: lascia vuoto per non cambiarla' : ''" [disabled]="d.clearSecret" />
+                  </label>
+                  @if (d.hasSecret) {
+                    <label class="field check"><input type="checkbox" [(ngModel)]="d.clearSecret" /> Rimuovi credenziale salvata</label>
+                  }
+                }
+              </div>
+              <div class="stack tight">
+                <span class="label">Header aggiuntivi</span>
+                @for (h of d.headers; track $index; let i = $index) {
+                  <div class="row">
+                    <input [(ngModel)]="h.k" placeholder="Nome" aria-label="Nome header" />
+                    <input class="grow" [(ngModel)]="h.v" placeholder="Valore" aria-label="Valore header" />
+                    <button class="btn icon small" (click)="removePair(d.headers, i)" aria-label="Rimuovi"><app-icon name="x" [size]="14" /></button>
+                  </div>
+                }
+                <div><button class="btn small" (click)="addPair(d.headers)"><app-icon name="plus" [size]="14" />Header</button></div>
+              </div>
+              @if (d.config.method === 'POST') {
+                <label class="field">Corpo JSON della richiesta<textarea rows="4" class="mono" [(ngModel)]="d.config.body"></textarea></label>
+              }
+              <div class="grid-2">
+                <label class="field">Percorso dell'elenco nella risposta<input class="mono" [(ngModel)]="d.config.itemsPath" placeholder="/data/items (vuoto = la risposta è l'elenco)" /></label>
+                <label class="field">Percorso dell'ID esterno<input class="mono" [(ngModel)]="d.config.externalIdPath" placeholder="/id" /></label>
+                <label class="field">Interroga ogni (minuti)<input type="number" min="1" max="1440" [(ngModel)]="d.pollMinutes" /></label>
+              </div>
+            }
+
+            @if (d.kind === 'PUSH_API') {
+              <label class="field">Percorso dell'ID esterno nel JSON ricevuto
+                <input class="mono" [(ngModel)]="d.config.externalIdPath" placeholder="/order_id (vuoto = externalId o id)" />
+              </label>
+              <p class="muted small">Con lo stesso ID esterno la spedizione viene aggiornata invece di essere duplicata.
+                Dopo il salvataggio trovi endpoint e chiavi nella scheda "Chiavi ed endpoint".</p>
+            }
+
+            @if (d.kind === 'EMAIL_PROVIDER') {
+              <label class="field">Preimpostazione
+                <select [ngModel]="d.config.preset" (ngModelChange)="applyPreset($event)">
+                  @for (p of presets(); track p.code) { <option [value]="p.code">{{ p.name }}</option> }
+                  <option value="CUSTOM">Personalizzato</option>
+                </select>
+              </label>
+              <div class="grid-2">
+                <label class="field">Server IMAP (ricezione)<input class="mono" [(ngModel)]="d.config.imapHost" /></label>
+                <div class="row">
+                  <label class="field">Porta<input type="number" [(ngModel)]="d.config.imapPort" style="width:96px" /></label>
+                  <label class="field">Sicurezza<select [(ngModel)]="d.config.imapSecurity"><option>SSL</option><option>STARTTLS</option><option>NONE</option></select></label>
+                </div>
+                <label class="field">Server SMTP (invio)<input class="mono" [(ngModel)]="d.config.smtpHost" /></label>
+                <div class="row">
+                  <label class="field">Porta<input type="number" [(ngModel)]="d.config.smtpPort" style="width:96px" /></label>
+                  <label class="field">Sicurezza<select [(ngModel)]="d.config.smtpSecurity"><option>SSL</option><option>STARTTLS</option><option>NONE</option></select></label>
+                </div>
+                <label class="field">Cartella posta inviata (opzionale)<input [(ngModel)]="d.config.sentFolder" placeholder="automatica" /></label>
+              </div>
+              <div class="note">
+                <strong>Parametri Aruba</strong>
+                <ul>
+                  <li>Aruba (caselle su dominio): IMAP <code>imaps.aruba.it:993</code>, SMTP <code>smtps.aruba.it:465</code>, SSL.</li>
+                  <li>Aruba Business: IMAP <code>in.postassl.it:993</code>, SMTP <code>out.postassl.it:465</code>, SSL.</li>
+                  <li>Aruba PEC: IMAP <code>imaps.pec.aruba.it:993</code>, SMTP <code>smtps.pec.aruba.it:465</code>, SSL.</li>
+                  <li>Caselle gratuite &#64;aruba.it: usare <code>imap.aruba.it</code> / <code>smtp.aruba.it</code>.</li>
+                </ul>
+                <span class="muted small">Il nome utente è sempre l'indirizzo email completo. Verificare con la guida Aruba se il contratto prevede server diversi.</span>
+              </div>
+            }
+          }
+
+          @case ('mapping') {
+            <p class="muted small">Indica per ogni colonna della griglia il percorso del valore nel JSON ricevuto (JSON Pointer, es. <code>/customer/name</code>).
+              Senza mappatura si usano i campi di primo livello con lo stesso nome delle colonne.</p>
+            @for (m of d.mapping; track $index; let i = $index) {
+              <div class="row">
+                <select [(ngModel)]="m.k" aria-label="Colonna">
+                  <option value="">Colonna…</option>
+                  @for (c of columns(); track c.key) { <option [value]="c.key">{{ c.label }}</option> }
+                </select>
+                <span class="muted">←</span>
+                <input class="grow mono" [(ngModel)]="m.v" placeholder="/percorso/nel/json" aria-label="Percorso JSON" />
+                <button class="btn icon small" (click)="removePair(d.mapping, i)" aria-label="Rimuovi"><app-icon name="x" [size]="14" /></button>
+              </div>
+            }
+            <div><button class="btn small" (click)="addPair(d.mapping)"><app-icon name="plus" [size]="14" />Campo</button></div>
+            <label class="field">JSON di esempio<textarea rows="7" class="mono" [(ngModel)]="sample" placeholder='{"order_id": "A-1", "customer": {"name": "Mario Rossi"}}'></textarea></label>
+            <div><button class="btn" (click)="previewMapping()" [disabled]="!sample.trim()">Prova mappatura</button></div>
+          }
+
+          @case ('keys') {
+            <h3>Endpoint</h3>
+            <ul class="endpoints mono">
+              <li><span class="badge">POST</span> {{ origin }}/api/v1/shipments <span class="muted">(un oggetto: crea o aggiorna)</span></li>
+              <li><span class="badge">POST</span> {{ origin }}/api/v1/shipments/batch <span class="muted">(array, max 500)</span></li>
+              <li><span class="badge">GET</span> {{ origin }}/api/v1/shipments?updatedSince=…</li>
+            </ul>
+            <div class="row"><h3 class="grow">Chiavi del canale</h3><button class="btn small primary" (click)="generateKey()"><app-icon name="key" [size]="15" />Genera chiave</button></div>
+            @if (newSecret(); as s) {
+              <div class="secret">
+                <strong>Copia ora la chiave: non verrà più mostrata.</strong>
+                <div class="row"><code class="grow">{{ s }}</code><button class="btn small" (click)="copy(s)">Copia</button></div>
+              </div>
+            }
+            <table class="table">
+              <thead><tr><th>Nome</th><th>Prefisso</th><th>Ultimo uso</th><th>Stato</th><th></th></tr></thead>
+              <tbody>
+                @for (k of channelKeys(); track k.id) {
+                  <tr>
+                    <td>{{ k.name }}</td><td class="mono">ctd_{{ k.prefix }}_…</td><td>{{ fmt(k.lastUsedAt) }}</td>
+                    <td><span class="badge" [class.ok]="k.active" [class.err]="!k.active">{{ k.active ? 'attiva' : 'revocata' }}</span></td>
+                    <td>@if (k.active) { <button class="btn small danger" (click)="revokeKey(k)">Revoca</button> }</td>
+                  </tr>
+                } @empty { <tr><td colspan="5" class="muted">Nessuna chiave: generane una per l'integrazione.</td></tr> }
+              </tbody>
+            </table>
+            <h3>Esempio</h3>
+            <div class="row top"><pre class="code grow">{{ curlExample() }}</pre><button class="btn small" (click)="copy(curlExample())">Copia</button></div>
+          }
+
+          @case ('logs') {
+            <table class="table">
+              <thead><tr><th>Inizio</th><th>Esito</th><th>Nuove</th><th>Aggiornate</th><th>Errori</th><th>Messaggio</th></tr></thead>
+              <tbody>
+                @for (l of logs(); track l.id) {
+                  <tr>
+                    <td>{{ fmt(l.startedAt) }}</td>
+                    <td><span class="badge" [class.ok]="l.ok" [class.err]="!l.ok">{{ l.ok ? 'OK' : 'Errore' }}</span></td>
+                    <td>{{ l.created }}</td><td>{{ l.updated }}</td><td>{{ l.failed }}</td><td class="msg">{{ l.message }}</td>
+                  </tr>
+                } @empty { <tr><td colspan="6" class="muted">Nessuna sincronizzazione eseguita.</td></tr> }
+              </tbody>
+            </table>
+          }
+        }
+
+        @if (testResult(); as r) {
+          <div class="result" [class.bad]="!r.ok">
+            <strong>{{ r.message }}</strong> @if (r.ok) { <span class="muted">· {{ r.itemsFound }} elementi</span> }
+            @if (r.preview.length) {
+              <div class="scroll">
+                <table class="table">
+                  <thead><tr>@for (k of previewColumns(); track k) { <th>{{ k === 'externalId' ? 'ID esterno' : columnLabel(k) }}</th> }</tr></thead>
+                  <tbody>
+                    @for (row of r.preview; track $index) {
+                      <tr>@for (k of previewColumns(); track k) { <td>{{ row[k] }}</td> }</tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            @if (r.rawSample) {
+              <details><summary>Risposta grezza</summary><pre class="code">{{ r.rawSample }}</pre></details>
+            }
+          </div>
+        }
+
+        <div class="row actions">
+          @if (d.id) { <button class="btn danger" (click)="remove()"><app-icon name="trash" [size]="15" />Elimina</button> }
+          <span class="grow"></span>
+          @if (d.kind === 'PULL_API' && d.id) {
+            <button class="btn" (click)="test()" [disabled]="busy()">Prova connessione</button>
+            <button class="btn" (click)="sync()" [disabled]="busy()"><app-icon name="refresh" [size]="15" />Sincronizza ora</button>
+          }
+          <button class="btn primary" (click)="save()" [disabled]="busy() || !d.name.trim()">Salva</button>
+        </div>
+      </section>
+    }
+  </div>
+</div>

@@ -1,0 +1,237 @@
+<div class="page wide">
+  <div class="page-header">
+    <h1>Spedizioni</h1>
+    <span class="muted">{{ total() }} righe</span>
+    @if (canEdit()) {
+      <button class="btn primary" (click)="addRow()"><app-icon name="plus" />Riga</button>
+    }
+    @if (isAdmin()) {
+      <button class="btn" (click)="openColumnDialog()"><app-icon name="plus" />Colonna</button>
+    }
+    <button class="btn" (click)="exportCsv()"><app-icon name="download" />CSV</button>
+  </div>
+
+  <div class="toolbar">
+    <label class="search">
+      <app-icon name="search" />
+      <input type="search" placeholder="Cerca riferimento, destinatario, città, tracking…" [(ngModel)]="q" (ngModelChange)="onSearch()" aria-label="Cerca" />
+    </label>
+    <div class="menu-wrap">
+      <button class="btn" (click)="showStatusMenu.set(!showStatusMenu()); showColumnsMenu.set(false)">
+        Stato @if (statusFilter().size) { <span class="badge">{{ statusFilter().size }}</span> }
+      </button>
+      @if (showStatusMenu()) {
+        <div class="menu">
+          @for (s of statuses; track s) {
+            <label class="menu-item">
+              <input type="checkbox" [checked]="statusFilter().has(s)" (change)="toggleStatus(s)" />
+              <span class="pill" [style.--c]="statusColor(s)">{{ statusLabels[s] }}</span>
+            </label>
+          }
+        </div>
+      }
+    </div>
+    @if (channels().length) {
+      <select [(ngModel)]="channelId" (ngModelChange)="page.set(0); load()" aria-label="Canale">
+        <option value="">Tutti i canali</option>
+        @for (c of channels(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+      </select>
+    }
+    <div class="menu-wrap">
+      <button class="btn" (click)="showColumnsMenu.set(!showColumnsMenu()); showStatusMenu.set(false)"><app-icon name="columns" />Colonne</button>
+      @if (showColumnsMenu()) {
+        <div class="menu cols">
+          @if (!isAdmin()) { <p class="muted small">Le modifiche valgono solo per questa sessione.</p> }
+          @for (c of columns(); track c.key; let i = $index) {
+            <div class="menu-item">
+              <input type="checkbox" [checked]="!c.hidden" [disabled]="c.key === 'reference'" (change)="toggleHidden(c)" [attr.aria-label]="'Mostra ' + c.label" />
+              <span class="grow">{{ c.label }}</span>
+              <button class="btn small icon" (click)="moveColumn(i, -1)" [disabled]="i === 0" aria-label="Su">↑</button>
+              <button class="btn small icon" (click)="moveColumn(i, 1)" [disabled]="i === columns().length - 1" aria-label="Giù">↓</button>
+            </div>
+          }
+        </div>
+      }
+    </div>
+    <button class="btn icon" (click)="load()" title="Aggiorna"><app-icon name="refresh" /></button>
+  </div>
+
+  @if (selected().size) {
+    <div class="bulk card">
+      <strong>{{ selected().size }} selezionate</strong>
+      @if (canEdit()) {
+        <select [(ngModel)]="bulkStatus" aria-label="Nuovo stato">
+          <option value="">Cambia stato…</option>
+          @for (s of statuses; track s) { <option [value]="s">{{ statusLabels[s] }}</option> }
+        </select>
+        <button class="btn small" [disabled]="!bulkStatus" (click)="applyBulkStatus()">Applica</button>
+      }
+      @if (isAdmin()) {
+        <button class="btn small danger" (click)="deleteSelected()"><app-icon name="trash" [size]="15" />Elimina</button>
+      }
+      <button class="btn small" (click)="clearSelection()">Annulla selezione</button>
+    </div>
+  }
+
+  <div class="grid-wrap card" #grid tabindex="0" (keydown)="onGridKey($event)" [class.loading]="loading()">
+    <table class="grid">
+      <thead>
+        <tr>
+          <th class="sticky sel"><input type="checkbox" [checked]="allSelected()" (change)="toggleAll()" aria-label="Seleziona tutte" /></th>
+          <th class="sticky ref" [style.width.px]="refCol()?.width ?? 130" [class.sortable]="true" (click)="refCol() && sortBy(refCol()!)">
+            Riferimento @if (sort() === 'reference') { <span class="arrow">{{ desc() ? '↓' : '↑' }}</span> }
+          </th>
+          @for (c of visible(); track c.key) {
+            <th [style.width.px]="c.width" [class.sortable]="c.sortable" (click)="sortBy(c)">
+              <span class="th-label" [title]="c.label">{{ c.label }}</span>
+              @if (sort() === c.key) { <span class="arrow">{{ desc() ? '↓' : '↑' }}</span> }
+              @if (!c.builtIn && isAdmin()) {
+                <button class="th-edit" (click)="$event.stopPropagation(); openColumnDialog(c)" title="Modifica colonna"><app-icon name="edit" [size]="13" /></button>
+              }
+              <span class="resizer" (pointerdown)="startResize($event, c)" (click)="$event.stopPropagation()"></span>
+            </th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track row.id; let r = $index) {
+          <tr [class.selected]="selected().has(row.id)">
+            <td class="sticky sel"><input type="checkbox" [checked]="selected().has(row.id)" (change)="toggleRow(row.id)" [attr.aria-label]="'Seleziona ' + row.reference" /></td>
+            <td class="sticky ref">
+              <button class="expand" (click)="openDetail(row)" title="Apri dettaglio"><app-icon name="menu" [size]="14" /></button>
+              <span class="mono">{{ row.reference }}</span>
+            </td>
+            @for (c of visible(); track c.key; let ci = $index) {
+              <td class="cell" [class.active]="isActive(r, ci)" [class.ro]="!c.editable || !canEdit()"
+                  [class.err]="cellErrors()[cellKey(row, c)]" [class.saving]="saving()[cellKey(row, c)]"
+                  [title]="cellErrors()[cellKey(row, c)] || ''"
+                  (click)="selectCell(r, ci)" (dblclick)="startEdit(r, ci)">
+                @if (isEditing(r, ci)) {
+                  @switch (c.type) {
+                    @case ('SELECT') {
+                      <select class="editor" [(ngModel)]="editValue" (change)="commit()" (keydown)="onEditorKey($event)" (blur)="onEditorBlur()">
+                        @if (c.key !== 'status') { <option value="">—</option> }
+                        @for (o of c.options; track o) { <option [value]="o">{{ optionLabel(c, o) }}</option> }
+                      </select>
+                    }
+                    @case ('LONGTEXT') {
+                      <textarea class="editor" rows="3" [(ngModel)]="editValue" (keydown)="onEditorKey($event)" (blur)="onEditorBlur()"></textarea>
+                    }
+                    @default {
+                      <input class="editor" [type]="inputType(c)" [(ngModel)]="editValue" (keydown)="onEditorKey($event)" (blur)="onEditorBlur()"
+                             [attr.inputmode]="c.type === 'NUMBER' || c.type === 'CURRENCY' ? 'decimal' : null" />
+                    }
+                  }
+                } @else {
+                  @switch (c.type) {
+                    @case ('SELECT') {
+                      @if (row[c.key]) { <span class="pill" [style.--c]="optionColor(c, $any(row[c.key]))">{{ optionLabel(c, $any(row[c.key])) }}</span> }
+                    }
+                    @case ('CHECKBOX') {
+                      <input type="checkbox" [checked]="!!row[c.key]" [disabled]="!c.editable || !canEdit()"
+                             (click)="$event.stopPropagation(); selectCell(r, ci); save(row, c, !row[c.key])" [attr.aria-label]="c.label" />
+                    }
+                    @default {
+                      @if (isLink(c) && row[c.key]) {
+                        <a [href]="href(c, row[c.key])" target="_blank" rel="noopener noreferrer" (click)="$event.stopPropagation()">{{ display(c, row[c.key]) }}</a>
+                      } @else {
+                        <span [class.num]="c.type === 'NUMBER' || c.type === 'CURRENCY'">{{ display(c, row[c.key]) }}</span>
+                      }
+                    }
+                  }
+                }
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr><td class="empty" [attr.colspan]="visible().length + 2">
+            {{ loading() ? 'Caricamento…' : 'Nessuna spedizione. ' + (canEdit() ? 'Aggiungi una riga o collega un canale.' : '') }}
+          </td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="pager">
+    <span class="muted">Doppio clic, Invio o digitazione per modificare · frecce/Tab per spostarsi · Esc annulla</span>
+    <span class="grow"></span>
+    <button class="btn small" (click)="goPage(page() - 1)" [disabled]="page() === 0">‹</button>
+    <span>Pagina {{ page() + 1 }} di {{ pages() }}</span>
+    <button class="btn small" (click)="goPage(page() + 1)" [disabled]="page() >= pages() - 1">›</button>
+  </div>
+</div>
+
+@if (columnDialog(); as d) {
+  <div class="dialog-backdrop" (click)="columnDialog.set(null)">
+    <div class="dialog stack" (click)="$event.stopPropagation()" role="dialog" aria-label="Colonna">
+      <h2>{{ d.id ? 'Modifica colonna' : 'Nuova colonna' }}</h2>
+      <label class="field">Etichetta<input [ngModel]="d.label" (ngModelChange)="updateDialog({ label: $event })" maxlength="100" /></label>
+      <label class="field">Tipo
+        <select [ngModel]="d.type" (ngModelChange)="updateDialog({ type: $event })">
+          @for (t of types; track t) { <option [value]="t">{{ typeLabels[t] }}</option> }
+        </select>
+      </label>
+      @if (d.type === 'SELECT') {
+        <label class="field">Opzioni (una per riga)<textarea rows="5" [ngModel]="d.options" (ngModelChange)="updateDialog({ options: $event })"></textarea></label>
+      }
+      <div class="actions">
+        @if (d.id) { <button class="btn danger" (click)="deleteColumn()">Elimina</button> }
+        <span class="grow"></span>
+        <button class="btn" (click)="columnDialog.set(null)">Annulla</button>
+        <button class="btn primary" (click)="saveColumn()" [disabled]="!d.label.trim()">Salva</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (detail(); as row) {
+  <div class="drawer-backdrop" (click)="detail.set(null)"></div>
+  <aside class="drawer" role="dialog" [attr.aria-label]="'Spedizione ' + row.reference">
+    <div class="drawer-head">
+      <h2 class="mono">{{ row.reference }}</h2>
+      <button class="btn icon" (click)="detail.set(null)" aria-label="Chiudi"><app-icon name="x" /></button>
+    </div>
+    <div class="fields">
+      @for (c of columns(); track c.key) {
+        @if (c.key !== 'reference') {
+          <label class="field">
+            {{ c.label }}
+            @if (!c.editable || !canEdit()) {
+              <span class="ro-value">{{ display(c, row[c.key]) || '—' }}</span>
+            } @else {
+              @switch (c.type) {
+                @case ('SELECT') {
+                  <select [ngModel]="row[c.key] ?? ''" (ngModelChange)="detailSave(c, $event)">
+                    @if (c.key !== 'status') { <option value="">—</option> }
+                    @for (o of c.options; track o) { <option [value]="o">{{ optionLabel(c, o) }}</option> }
+                  </select>
+                }
+                @case ('CHECKBOX') {
+                  <input type="checkbox" [checked]="!!row[c.key]" (change)="detailSave(c, $any($event.target).checked)" />
+                }
+                @case ('LONGTEXT') {
+                  <textarea rows="3" [value]="toEditor(c, row[c.key])" (change)="detailSave(c, $any($event.target).value)"></textarea>
+                }
+                @default {
+                  <input [type]="inputType(c)" [value]="toEditor(c, row[c.key])" (change)="detailSave(c, $any($event.target).value)" />
+                }
+              }
+            }
+            @if (cellErrors()[cellKey(row, c)]) { <span class="error-text">{{ cellErrors()[cellKey(row, c)] }}</span> }
+          </label>
+        }
+      }
+    </div>
+    <h3>Storico</h3>
+    <ul class="history">
+      @for (h of history(); track h.id) {
+        <li>
+          <span class="pill" [style.--c]="statusColor(h.status)">{{ statusLabels[h.status] }}</span>
+          <span class="muted">{{ fmtDate(h.occurredAt) }} · {{ h.author }}</span>
+          @if (h.location) { <div>{{ h.location }}</div> }
+          @if (h.note) { <div>{{ h.note }}</div> }
+        </li>
+      } @empty { <li class="muted">Nessun evento</li> }
+    </ul>
+  </aside>
+}

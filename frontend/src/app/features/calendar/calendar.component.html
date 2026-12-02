@@ -1,0 +1,169 @@
+<div class="page">
+  <div class="page-header">
+    <h1>Calendario</h1>
+    <div class="row">
+      <button class="btn icon" (click)="move(-1)" aria-label="Precedente">‹</button>
+      <button class="btn" (click)="goToday()">Oggi</button>
+      <button class="btn icon" (click)="move(1)" aria-label="Successivo">›</button>
+      <strong class="period">{{ title() }}</strong>
+    </div>
+    <div class="seg">
+      <button [class.on]="view() === 'month'" (click)="setView('month')">Mese</button>
+      <button [class.on]="view() === 'week'" (click)="setView('week')">Settimana</button>
+    </div>
+    <button class="btn" (click)="exportIcs()"><app-icon name="download" /> Esporta .ics</button>
+    @if (auth.can('MEMBER')) {
+      <button class="btn primary" (click)="newOn(today)"><app-icon name="plus" /> Nuovo evento</button>
+    }
+  </div>
+
+  @if (view() === 'month') {
+    <div class="month card">
+      @for (n of dayNames; track n) { <div class="dow">{{ n }}</div> }
+      @for (k of days(); track k) {
+        <div class="cell" [class.out]="!inMonth(k)" [class.today]="k === today" (click)="newOn(k)">
+          <span class="num">{{ +k.slice(8) }}</span>
+          @for (e of (byDay().get(k) ?? []).slice(0, 3); track e.id) {
+            <button class="chip" [class.cancelled]="e.cancelled" [style.background]="e.color || '#2f5fd0'" (click)="open(e, $event)">
+              {{ timeLabel(e) }}{{ e.title }}
+            </button>
+          }
+          @if ((byDay().get(k)?.length ?? 0) > 3) {
+            <button class="more" (click)="$event.stopPropagation(); anchor.set(k); setView('week')">+{{ byDay().get(k)!.length - 3 }} altri</button>
+          }
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="week card">
+      <div class="wk-head">
+        <div></div>
+        @for (k of days(); track k) {
+          <div class="wk-day" [class.today]="k === today">
+            {{ dayNames[$index] }} {{ +k.slice(8) }}
+            @for (e of allDay(k); track e.id) {
+              <button class="chip" [style.background]="e.color || '#2f5fd0'" (click)="open(e, $event)">{{ e.title }}</button>
+            }
+          </div>
+        }
+      </div>
+      <div class="wk-body">
+        <div class="hours">@for (h of hours; track h) { <div class="hour">{{ h }}:00</div> }</div>
+        @for (k of days(); track k) {
+          <div class="col">
+            @for (h of hours; track h) { <div class="slot" (click)="newOn(k, h)"></div> }
+            @for (e of timed(k); track e.id) {
+              <button class="wev" [class.cancelled]="e.cancelled" [style]="weekStyle(e, k)" (click)="open(e, $event)">
+                <strong>{{ timeLabel(e) }}</strong>{{ e.title }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>
+
+@if (selected(); as e) {
+  <div class="dialog-backdrop" (click)="selected.set(null)">
+    <div class="dialog" (click)="$event.stopPropagation()">
+      <div class="row head">
+        <span class="dot" [style.background]="e.color || '#2f5fd0'"></span>
+        <h2>{{ e.title }}</h2>
+        @if (e.cancelled) { <span class="badge err">Annullato</span> }
+        @if (e.visibility === 'PRIVATE') { <span class="badge">Privato</span> }
+      </div>
+      <p>
+        @if (e.allDay) { {{ fmt(e.startAt, false) }} · tutto il giorno }
+        @else { {{ fmt(e.startAt, true) }} – {{ fmtTime(e.endAt) }} }
+      </p>
+      @if (e.location) { <p class="muted">📍 {{ e.location }}</p> }
+      @if (e.description) { <p class="desc">{{ e.description }}</p> }
+      <p class="muted">Organizzatore: {{ e.organizerName }} &lt;{{ e.organizerEmail }}&gt;</p>
+      @if (e.attendees.length) {
+        <h3>Partecipanti</h3>
+        <ul class="att">
+          @for (a of e.attendees; track a.email) {
+            <li><span>{{ a.name || a.email }} <span class="muted">{{ a.name ? a.email : '' }}</span></span>
+              <span class="badge" [class]="badgeClass(a.status)">{{ statusLabel[a.status!] }}</span></li>
+          }
+        </ul>
+      }
+      @if (e.myStatus && !e.cancelled) {
+        <div class="row rsvp">
+          <span class="muted">La tua risposta:</span>
+          <button class="btn small" [class.primary]="e.myStatus === 'ACCEPTED'" (click)="rsvp(e, 'ACCEPTED')">Accetto</button>
+          <button class="btn small" [class.primary]="e.myStatus === 'TENTATIVE'" (click)="rsvp(e, 'TENTATIVE')">Forse</button>
+          <button class="btn small" [class.primary]="e.myStatus === 'DECLINED'" (click)="rsvp(e, 'DECLINED')">Rifiuto</button>
+        </div>
+      }
+      <div class="actions">
+        @if (e.editable) {
+          <button class="btn danger" (click)="remove(e)"><app-icon name="trash" /> Elimina</button>
+          @if (!e.cancelled) {
+            <button class="btn" (click)="cancelEvent(e)">Annulla evento</button>
+            <button class="btn" (click)="edit(e)"><app-icon name="edit" /> Modifica</button>
+          }
+        }
+        <button class="btn primary" (click)="selected.set(null)">Chiudi</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (draft(); as d) {
+  <div class="dialog-backdrop">
+    <form class="dialog stack" (ngSubmit)="save()">
+      <h2>{{ d.id ? 'Modifica evento' : 'Nuovo evento' }}</h2>
+      <label class="field">Titolo<input name="title" [ngModel]="d.title" (ngModelChange)="patch(x => x.title = $event)" required /></label>
+      <label class="row chk"><input type="checkbox" name="allDay" [ngModel]="d.allDay" (ngModelChange)="patch(x => x.allDay = $event)" /> Tutto il giorno</label>
+      <div class="row">
+        @if (d.allDay) {
+          <label class="field">Dal<input type="date" name="startD" [ngModel]="d.start.slice(0, 10)" (ngModelChange)="patch(x => x.start = $event + 'T00:00')" /></label>
+          <label class="field">Al<input type="date" name="endD" [ngModel]="d.end.slice(0, 10)" (ngModelChange)="patch(x => x.end = $event + 'T00:00')" /></label>
+        } @else {
+          <label class="field">Inizio<input type="datetime-local" name="start" [ngModel]="d.start" (ngModelChange)="patch(x => x.start = $event)" /></label>
+          <label class="field">Fine<input type="datetime-local" name="end" [ngModel]="d.end" (ngModelChange)="patch(x => x.end = $event)" /></label>
+        }
+      </div>
+      <label class="field">Luogo<input name="location" [ngModel]="d.location" (ngModelChange)="patch(x => x.location = $event)" /></label>
+      <label class="field">Descrizione<textarea name="desc" rows="3" [ngModel]="d.description" (ngModelChange)="patch(x => x.description = $event)"></textarea></label>
+      <div class="row">
+        <label class="field">Visibilità
+          <select name="vis" [ngModel]="d.visibility" (ngModelChange)="patch(x => x.visibility = $event)">
+            <option value="SHARED">Condiviso con tutti</option><option value="PRIVATE">Privato</option>
+          </select>
+        </label>
+        <label class="field">Promemoria
+          <select name="rem" [ngModel]="d.reminder" (ngModelChange)="patch(x => x.reminder = $event)">
+            <option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30">30 minuti prima</option>
+            <option value="60">1 ora prima</option><option value="1440">1 giorno prima</option>
+          </select>
+        </label>
+        <div class="field"><span>Colore</span>
+          <div class="row colors">
+            @for (c of colors; track c) {
+              <button type="button" class="swatch" [class.sel]="d.color === c" [style.background]="c" (click)="patch(x => x.color = c)" [attr.aria-label]="'Colore ' + c"></button>
+            }
+          </div>
+        </div>
+      </div>
+      <h3>Partecipanti</h3>
+      @for (a of d.attendees; track a.email) {
+        <div class="row att-row"><span>{{ a.name || a.email }} <span class="muted">{{ a.name ? a.email : '' }}</span></span>
+          <button type="button" class="btn small icon" (click)="removeAttendee(a.email)" aria-label="Rimuovi"><app-icon name="x" [size]="14" /></button></div>
+      }
+      <div class="row">
+        <input name="newEmail" placeholder="email" list="members" [(ngModel)]="newEmail" (keydown.enter)="$event.preventDefault(); addAttendee()" />
+        <input name="newName" placeholder="nome (facoltativo)" [(ngModel)]="newName" (keydown.enter)="$event.preventDefault(); addAttendee()" />
+        <button type="button" class="btn small" (click)="addAttendee()"><app-icon name="plus" [size]="14" /> Aggiungi</button>
+        <datalist id="members">@for (m of members(); track m.email) { <option [value]="m.email">{{ m.fullName }}</option> }</datalist>
+      </div>
+      <label class="row chk"><input type="checkbox" name="notify" [ngModel]="d.notify" (ngModelChange)="patch(x => x.notify = $event)" /> Invia inviti via email</label>
+      <div class="actions">
+        <button type="button" class="btn" (click)="draft.set(null)">Annulla</button>
+        <button type="submit" class="btn primary" [disabled]="busy()">Salva</button>
+      </div>
+    </form>
+  </div>
+}
