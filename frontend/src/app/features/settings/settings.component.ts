@@ -1,9 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { map } from 'rxjs';
 import { AuthService } from '../../core/auth.service';
-import { IconComponent } from '../../core/icon.component';
 import { ROLE_LABELS, TenantRole } from '../../core/models';
 import { OrganizationComponent } from '../organization/organization.component';
 import { ProfileComponent } from '../profile/profile.component';
@@ -29,21 +28,14 @@ const PERMISSIONS: { area: string; action: string; min: TenantRole }[] = [
 
 @Component({
   selector: 'app-settings',
-  imports: [IconComponent, OrganizationComponent, ProfileComponent],
+  imports: [OrganizationComponent, ProfileComponent],
   template: `
     <div class="page">
-      <div class="page-header"><h1>Impostazioni</h1></div>
-      <div class="tabs">
-        <button [class.active]="tab() === 'utenti'" (click)="go('utenti')"><app-icon name="users" [size]="16" /> Utenti</button>
-        <button [class.active]="tab() === 'ruoli'" (click)="go('ruoli')"><app-icon name="shield" [size]="16" /> Ruoli e permessi</button>
-        <button [class.active]="tab() === 'account'" (click)="go('account')"><app-icon name="user" [size]="16" /> Il mio account</button>
-      </div>
-
+      <div class="page-header"><h1>{{ title() }}</h1></div>
       @switch (tab()) {
         @case ('utenti') { <app-organization /> }
         @case ('ruoli') {
           <section class="card stack">
-            <h2>Ruoli e permessi</h2>
             <p class="muted">Ogni utente ha un ruolo; ogni ruolo include tutti i permessi di quelli sotto. Il ruolo si cambia dalla scheda Utenti.</p>
             <div class="table-wrap">
               <table class="table perms">
@@ -74,7 +66,6 @@ const PERMISSIONS: { area: string; action: string; min: TenantRole }[] = [
     </div>
   `,
   styles: `
-    .tabs button { display: inline-flex; align-items: center; gap: 6px; }
     .perms .c { text-align: center; width: 110px; }
     .perms .me { background: var(--primary-soft); }
     .yes { color: var(--success, #16a34a); font-weight: 700; }
@@ -84,7 +75,6 @@ const PERMISSIONS: { area: string; action: string; min: TenantRole }[] = [
 })
 export class SettingsComponent {
   private route = inject(ActivatedRoute);
-  private router = inject(Router);
   protected auth = inject(AuthService);
   protected readonly labels = ROLE_LABELS;
   protected readonly roles: TenantRole[] = ['OWNER', 'ADMIN', 'MEMBER', 'VIEWER'];
@@ -97,9 +87,7 @@ export class SettingsComponent {
     return t === 'ruoli' || t === 'account' ? t : 'utenti';
   });
 
-  protected go(t: Tab): void {
-    this.router.navigate([], { queryParams: { tab: t === 'utenti' ? null : t }, replaceUrl: true });
-  }
+  protected title = computed(() => ({ utenti: 'Utenti', ruoli: 'Ruoli e permessi', account: 'Il mio account' })[this.tab()]);
 
   protected allowed(role: TenantRole, min: TenantRole): boolean {
     return this.order.indexOf(role) <= this.order.indexOf(min);

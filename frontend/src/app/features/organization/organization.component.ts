@@ -13,7 +13,6 @@ interface MemberView { membershipId: string; userId: string; email: string; full
   imports: [FormsModule, IconComponent],
   template: `
       <section class="card stack">
-        <h2>Utenti</h2>
         @if (auth.can('ADMIN')) {
           <form class="add" (ngSubmit)="add()">
             <input type="email" name="email" [(ngModel)]="newEmail" placeholder="Email" required />

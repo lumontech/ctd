@@ -1,5 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, map } from 'rxjs';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AREAS, Area } from '../core/areas';
 import { AuthService } from '../core/auth.service';
 import { errorMessage } from '../core/api.service';
@@ -14,29 +16,43 @@ import { ToastService } from '../core/toast.service';
   template: `
     <aside class="sidebar" [class.open]="menuOpen()">
       <div class="brand"><span class="logo">CTD</span><span class="tenant-name">{{ auth.tenant()?.name }}</span></div>
-      <nav>
-        @for (g of groups(); track g.name) {
-          <div class="group">
-            <button class="group-title" (click)="toggle(g.name)">
-              {{ g.name }} <span class="caret">{{ collapsed().has(g.name) ? '+' : '−' }}</span>
-            </button>
-            @if (!collapsed().has(g.name)) {
-              @for (a of g.areas; track a.path) {
-                <a [routerLink]="'/' + a.path" routerLinkActive="active" (click)="menuOpen.set(false)" [class.ph]="a.placeholder">
-                  <app-icon [name]="a.icon" /><span>{{ a.label }}</span>
-                </a>
+      @if (inSettings()) {
+        <nav class="settings-nav">
+          <a routerLink="/panoramica" class="back" (click)="menuOpen.set(false)"><app-icon name="back" /><span>Indietro</span></a>
+          <div class="group-title static">Impostazioni</div>
+          @for (s of settingsLinks; track s.tab) {
+            <a routerLink="/impostazioni" [queryParams]="s.tab ? { tab: s.tab } : {}" [class.active]="settingsTab() === s.tab" (click)="menuOpen.set(false)">
+              <app-icon [name]="s.icon" /><span>{{ s.label }}</span>
+            </a>
+          }
+        </nav>
+      } @else {
+        <nav>
+          @for (g of groups(); track g.name) {
+            <div class="group">
+              <button class="group-title" (click)="toggle(g.name)">
+                {{ g.name }} <span class="caret">{{ collapsed().has(g.name) ? '+' : '−' }}</span>
+              </button>
+              @if (!collapsed().has(g.name)) {
+                @for (a of g.areas; track a.path) {
+                  <a [routerLink]="'/' + a.path" routerLinkActive="active" (click)="menuOpen.set(false)" [class.ph]="a.placeholder">
+                    <app-icon [name]="a.icon" /><span>{{ a.label }}</span>
+                  </a>
+                }
               }
-            }
-          </div>
-        }
-      </nav>
+            </div>
+          }
+        </nav>
+        @if (!inSettings()) {
       <nav class="bottom">
-        @for (a of bottomAreas(); track a.path) {
-          <a [routerLink]="'/' + a.path" routerLinkActive="active" (click)="menuOpen.set(false)">
-            <app-icon [name]="a.icon" /><span>{{ a.label }}</span>
-          </a>
-        }
-      </nav>
+          @for (a of bottomAreas(); track a.path) {
+            <a [routerLink]="'/' + a.path" routerLinkActive="active" (click)="menuOpen.set(false)">
+              <app-icon [name]="a.icon" /><span>{{ a.label }}</span>
+            </a>
+          }
+        </nav>
+      }
+      }
     </aside>
     @if (menuOpen()) { <div class="scrim" (click)="menuOpen.set(false)"></div> }
     <div class="main">
@@ -64,6 +80,8 @@ import { ToastService } from '../core/toast.service';
     .logo { background: var(--sidebar-active); color: #fff; font-weight: 700; border-radius: 6px; padding: 4px 8px; letter-spacing: .04em; }
     .tenant-name { font-size: 13px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     nav { padding: 8px; }
+    .group-title.static { cursor: default; }
+    .back { margin-bottom: 4px; color: rgb(255 255 255 / 70%) !important; }
     nav.bottom { margin-top: auto; border-top: 1px solid rgb(255 255 255 / 8%); padding: 8px; }
     .group { margin-bottom: 6px; }
     .group-title { width: 100%; display: flex; justify-content: space-between; background: none; border: none; color: rgb(255 255 255 / 45%); font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 10px 8px 6px; cursor: pointer; }
@@ -91,6 +109,14 @@ import { ToastService } from '../core/toast.service';
 export class ShellComponent {
   protected auth = inject(AuthService);
   private router = inject(Router);
+  private url = toSignal(this.router.events.pipe(filter((e) => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });
+  protected inSettings = computed(() => this.url().startsWith('/impostazioni'));
+  protected settingsTab = computed(() => new URL(this.url(), 'http://x').searchParams.get('tab') ?? '');
+  protected readonly settingsLinks = [
+    { tab: '', label: 'Utenti', icon: 'users' },
+    { tab: 'ruoli', label: 'Ruoli e permessi', icon: 'shield' },
+    { tab: 'account', label: 'Il mio account', icon: 'user' },
+  ];
   private toast = inject(ToastService);
   protected menuOpen = signal(false);
   protected collapsed = signal(new Set<string>(['Da definire']));
