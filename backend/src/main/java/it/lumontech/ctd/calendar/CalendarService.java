@@ -6,7 +6,10 @@ import it.lumontech.ctd.common.BusinessException;
 import it.lumontech.ctd.common.NotFoundException;
 import it.lumontech.ctd.mail.MailService;
 import it.lumontech.ctd.mail.MailService.IcsAttachment;
+import it.lumontech.ctd.tenant.TenantContext;
 import it.lumontech.ctd.user.AppUserRepository;
+import it.lumontech.ctd.user.Membership;
+import it.lumontech.ctd.user.MembershipRepository;
 import it.lumontech.ctd.user.TenantRole;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,11 +40,13 @@ public class CalendarService {
     private final CalendarEventRepository events;
     private final EventAttendeeRepository attendees;
     private final AppUserRepository users;
+    private final MembershipRepository memberships;
     private final MailService mail;
     private final AppProperties props;
 
     public CalendarService(CalendarEventRepository events, EventAttendeeRepository attendees, AppUserRepository users,
-                           MailService mail, AppProperties props) {
+                           MembershipRepository memberships, MailService mail, AppProperties props) {
+        this.memberships = memberships;
         this.events = events;
         this.attendees = attendees;
         this.users = users;
@@ -75,7 +80,7 @@ public class CalendarService {
         e.setOrganizerName(actor.name());
         e.setOrganizerEmail(actor.email());
         apply(e, in);
-        syncAttendees(e, in.attendees());
+        syncAttendees(e, wantedAttendees(e, in));
         events.save(e);
         if (!Boolean.FALSE.equals(in.notifyAttendees())) {
             notify(e, "REQUEST", "Invito: " + e.getTitle(), e.getAttendees());
@@ -90,7 +95,7 @@ public class CalendarService {
         if (e.isCancelled()) throw new BusinessException("L'evento è annullato");
         Set<String> before = emails(e.getAttendees());
         apply(e, in);
-        List<EventAttendee> removed = syncAttendees(e, in.attendees());
+        List<EventAttendee> removed = syncAttendees(e, wantedAttendees(e, in));
         e.bumpSequence();
         if (!Boolean.FALSE.equals(in.notifyAttendees())) {
             List<EventAttendee> changed = e.getAttendees();
@@ -181,9 +186,30 @@ public class CalendarService {
         e.setStartAt(in.startAt());
         e.setEndAt(in.endAt());
         e.setAllDay(in.allDay());
-        e.setVisibility(in.visibility() == null ? EventVisibility.SHARED : in.visibility());
+        EventAudience audience = in.audience() != null ? in.audience()
+                : in.visibility() == EventVisibility.PRIVATE ? EventAudience.PEOPLE : EventAudience.ALL;
+        e.setAudience(audience);
+        e.setVisibility(audience == EventAudience.ALL ? EventVisibility.SHARED : EventVisibility.PRIVATE);
         e.setColor(blankToNull(in.color()));
         e.setReminderMinutes(in.reminderMinutes());
+    }
+
+    /**
+     * Partecipanti richiesti: con ALL tutti i membri attivi del tenant, con PEOPLE solo i membri scelti;
+     * in entrambi i casi più gli eventuali indirizzi esterni. L'organizzatore non è invitato a sé stesso.
+     */
+    private List<AttendeeInput> wantedAttendees(CalendarEvent e, EventInput in) {
+        Set<UUID> chosen = in.memberIds() == null ? Set.of() : new HashSet<>(in.memberIds());
+        boolean all = e.getAudience() == EventAudience.ALL;
+        List<AttendeeInput> out = new ArrayList<>();
+        UUID tenant = TenantContext.require();
+        for (Membership m : memberships.findByTenantIdOrderByUserFullNameAsc(tenant)) {
+            var u = m.getUser();
+            if (!u.isEnabled() || u.getEmail().equalsIgnoreCase(e.getOrganizerEmail())) continue;
+            if (all || chosen.contains(u.getId())) out.add(new AttendeeInput(u.getEmail(), u.getFullName()));
+        }
+        if (in.attendees() != null) out.addAll(in.attendees());
+        return out;
     }
 
     /** Allinea i partecipanti alla lista richiesta; restituisce quelli rimossi. */
@@ -261,7 +287,7 @@ public class CalendarService {
     }
 
     private static boolean visibleTo(CalendarEvent e, Actor actor) {
-        if (e.getVisibility() == EventVisibility.SHARED || actor.canManageAll()) return true;
+        if (e.getAudience() == EventAudience.ALL || actor.canManageAll()) return true;
         if (Objects.equals(e.getOrganizerId(), actor.userId())) return true;
         return actor.email() != null && e.getAttendees().stream().anyMatch(a -> a.getEmail().equalsIgnoreCase(actor.email()));
     }
@@ -271,7 +297,7 @@ public class CalendarService {
                 .filter(a -> a.getEmail().equalsIgnoreCase(actor.email()))
                 .map(EventAttendee::getStatus).findFirst().orElse(null);
         return new EventView(e.getId(), e.getTitle(), e.getDescription(), e.getLocation(), e.getStartAt(), e.getEndAt(),
-                e.isAllDay(), e.getVisibility(), e.getColor(), e.getOrganizerId(), e.getOrganizerName(),
+                e.isAllDay(), e.getVisibility(), e.getAudience(), e.getColor(), e.getOrganizerId(), e.getOrganizerName(),
                 e.getOrganizerEmail(), e.getReminderMinutes(), e.isCancelled(), canEdit(e, actor), mine,
                 e.getAttendees().stream().map(AttendeeView::of).toList(), e.getCreatedAt(), e.getUpdatedAt());
     }

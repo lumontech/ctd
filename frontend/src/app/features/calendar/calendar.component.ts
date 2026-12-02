@@ -9,13 +9,14 @@ type Status = 'NEEDS_ACTION' | 'ACCEPTED' | 'TENTATIVE' | 'DECLINED';
 interface Attendee { id?: string; email: string; name: string | null; status?: Status; }
 interface EventView {
   id: string; title: string; description: string | null; location: string | null; startAt: string; endAt: string;
-  allDay: boolean; visibility: 'SHARED' | 'PRIVATE'; color: string | null; organizerName: string; organizerEmail: string;
+  allDay: boolean; visibility: 'SHARED' | 'PRIVATE'; audience: Audience; color: string | null; organizerName: string; organizerEmail: string;
   reminderMinutes: number | null; cancelled: boolean; editable: boolean; myStatus: Status | null; attendees: Attendee[];
 }
-interface Member { email: string; fullName: string; }
+type Audience = 'ALL' | 'PEOPLE';
+interface Member { userId: string; email: string; fullName: string; enabled?: boolean; }
 interface Draft {
   id: string | null; title: string; description: string; location: string; start: string; end: string; allDay: boolean;
-  visibility: 'SHARED' | 'PRIVATE'; color: string; reminder: string; attendees: Attendee[]; notify: boolean;
+  audience: Audience; memberIds: string[]; color: string; reminder: string; attendees: Attendee[]; notify: boolean;
 }
 
 const TZ = 'Europe/Rome';
@@ -87,6 +88,14 @@ export class CalendarComponent implements OnInit {
   protected busy = signal(false);
   protected newEmail = '';
   protected newName = '';
+  protected memberFilter = signal('');
+  /** Membri selezionabili come destinatari (escluso chi sta creando l'evento). */
+  protected pickable = computed(() => {
+    const me = this.auth.user()?.email?.toLowerCase();
+    const q = this.memberFilter().trim().toLowerCase();
+    return this.members().filter((m) => m.enabled !== false && m.email.toLowerCase() !== me
+      && (!q || m.fullName?.toLowerCase().includes(q) || m.email.toLowerCase().includes(q)));
+  });
   protected readonly today = dayKey(new Date());
 
   /** Giorni visibili (42 per il mese, 7 per la settimana). */
@@ -195,9 +204,10 @@ export class CalendarComponent implements OnInit {
     const start = romeToDate(y, m, d, hour);
     const end = new Date(start.getTime() + 3600_000);
     this.newEmail = this.newName = '';
+    this.memberFilter.set('');
     this.draft.set({
       id: null, title: '', description: '', location: '', start: toLocalInput(start.toISOString()), end: toLocalInput(end.toISOString()),
-      allDay: false, visibility: 'SHARED', color: COLORS[0], reminder: '', attendees: [], notify: true,
+      allDay: false, audience: 'ALL', memberIds: [], color: COLORS[0], reminder: '', attendees: [], notify: true,
     });
   }
 
@@ -209,11 +219,15 @@ export class CalendarComponent implements OnInit {
   protected edit(e: EventView): void {
     this.selected.set(null);
     this.newEmail = this.newName = '';
+    this.memberFilter.set('');
+    const byEmail = new Map(this.members().map((m) => [m.email.toLowerCase(), m]));
+    const memberIds = e.attendees.map((a) => byEmail.get(a.email.toLowerCase())?.userId).filter((x): x is string => !!x);
+    const external = e.attendees.filter((a) => !byEmail.has(a.email.toLowerCase()));
     this.draft.set({
       id: e.id, title: e.title, description: e.description ?? '', location: e.location ?? '',
-      start: toLocalInput(e.startAt), end: toLocalInput(e.endAt), allDay: e.allDay, visibility: e.visibility,
+      start: toLocalInput(e.startAt), end: toLocalInput(e.endAt), allDay: e.allDay, audience: e.audience ?? (e.visibility === 'PRIVATE' ? 'PEOPLE' : 'ALL'), memberIds,
       color: e.color ?? COLORS[0], reminder: e.reminderMinutes == null ? '' : String(e.reminderMinutes),
-      attendees: e.attendees.map((a) => ({ email: a.email, name: a.name })), notify: true,
+      attendees: external.map((a) => ({ email: a.email, name: a.name })), notify: true,
     });
   }
 
@@ -224,8 +238,10 @@ export class CalendarComponent implements OnInit {
       this.toast.error('Email partecipante non valida');
       return;
     }
-    if (!d.attendees.some((a) => a.email === email)) {
-      const member = this.members().find((m) => m.email === email);
+    const member = this.members().find((m) => m.email.toLowerCase() === email);
+    if (member && d.audience === 'PEOPLE') {
+      if (!d.memberIds.includes(member.userId)) this.draft.set({ ...d, memberIds: [...d.memberIds, member.userId] });
+    } else if (!d.attendees.some((a) => a.email === email)) {
       d.attendees = [...d.attendees, { email, name: this.newName.trim() || member?.fullName || null }];
       this.draft.set({ ...d });
     }
@@ -251,10 +267,14 @@ export class CalendarComponent implements OnInit {
       start = fromLocalInput(d.start);
       end = fromLocalInput(d.end);
     }
+    if (d.audience === 'PEOPLE' && !d.memberIds.length && !d.attendees.length) {
+      this.toast.error('Seleziona almeno una persona');
+      return;
+    }
     if (end <= start) { this.toast.error('La fine deve essere successiva all\'inizio'); return; }
     const body = {
       title: d.title, description: d.description || null, location: d.location || null,
-      startAt: start.toISOString(), endAt: end.toISOString(), allDay: d.allDay, visibility: d.visibility,
+      startAt: start.toISOString(), endAt: end.toISOString(), allDay: d.allDay, audience: d.audience, memberIds: d.audience === 'PEOPLE' ? d.memberIds : [],
       color: d.color, reminderMinutes: d.reminder === '' ? null : Number(d.reminder),
       attendees: d.attendees.map((a) => ({ email: a.email, name: a.name })), notifyAttendees: d.notify,
     };
@@ -309,6 +329,20 @@ export class CalendarComponent implements OnInit {
 
   protected badgeClass(s?: Status | null): string {
     return s === 'ACCEPTED' ? 'ok' : s === 'DECLINED' ? 'err' : s === 'TENTATIVE' ? 'warn' : '';
+  }
+
+  protected toggleMember(id: string): void {
+    const d = this.draft();
+    if (!d) return;
+    const ids = d.memberIds.includes(id) ? d.memberIds.filter((x) => x !== id) : [...d.memberIds, id];
+    this.draft.set({ ...d, memberIds: ids });
+  }
+
+  /** Testo per il badge destinatari nel dettaglio evento. */
+  protected audienceLabel(e: EventView): string {
+    if ((e.audience ?? 'ALL') === 'ALL') return 'Tutti';
+    const names = e.attendees.map((a) => a.name || a.email);
+    return names.length ? names.join(', ') : 'Solo organizzatore';
   }
 
   protected patch<K extends keyof Draft>(key: K, value: Draft[K]): void {

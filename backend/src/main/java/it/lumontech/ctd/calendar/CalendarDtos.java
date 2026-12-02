@@ -23,7 +23,11 @@ public final class CalendarDtos {
             @Size(max = 20) String color,
             @Min(0) @Max(10080) Integer reminderMinutes,
             List<@Valid AttendeeInput> attendees,
-            Boolean notifyAttendees) {}
+            Boolean notifyAttendees,
+            /** Tutti i membri (default) oppure solo le persone scelte. */
+            EventAudience audience,
+            /** Utenti del tenant da invitare quando audience = PEOPLE. */
+            @Size(max = 500) List<UUID> memberIds) {}
 
     public record AttendeeView(UUID id, String email, String name, UUID userId, AttendeeStatus status, Instant respondedAt) {
         static AttendeeView of(EventAttendee a) {
@@ -32,7 +36,7 @@ public final class CalendarDtos {
     }
 
     public record EventView(UUID id, String title, String description, String location, Instant startAt, Instant endAt,
-                            boolean allDay, EventVisibility visibility, String color, UUID organizerId,
+                            boolean allDay, EventVisibility visibility, EventAudience audience, String color, UUID organizerId,
                             String organizerName, String organizerEmail, Integer reminderMinutes, boolean cancelled,
                             boolean editable, AttendeeStatus myStatus, List<AttendeeView> attendees,
                             Instant createdAt, Instant updatedAt) {}

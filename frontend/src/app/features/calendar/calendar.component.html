@@ -71,7 +71,9 @@
         <span class="dot" [style.background]="e.color || '#2f5fd0'"></span>
         <h2>{{ e.title }}</h2>
         @if (e.cancelled) { <span class="badge err">Annullato</span> }
-        @if (e.visibility === 'PRIVATE') { <span class="badge">Privato</span> }
+        <span class="badge aud" [class.people]="e.audience === 'PEOPLE'" [title]="audienceLabel(e)">
+          {{ e.audience === 'PEOPLE' ? 'Solo: ' + audienceLabel(e) : 'Tutti' }}
+        </span>
       </div>
       <p>
         @if (e.allDay) { {{ fmt(e.startAt, false) }} · tutto il giorno }
@@ -129,11 +131,6 @@
       <label class="field">Luogo<input name="location" [ngModel]="d.location" (ngModelChange)="patch('location', $event)" /></label>
       <label class="field">Descrizione<textarea name="desc" rows="3" [ngModel]="d.description" (ngModelChange)="patch('description', $event)"></textarea></label>
       <div class="row">
-        <label class="field">Visibilità
-          <select name="vis" [ngModel]="d.visibility" (ngModelChange)="patch('visibility', $event)">
-            <option value="SHARED">Condiviso con tutti</option><option value="PRIVATE">Privato</option>
-          </select>
-        </label>
         <label class="field">Promemoria
           <select name="rem" [ngModel]="d.reminder" (ngModelChange)="patch('reminder', $event)">
             <option value="">Nessuno</option><option value="10">10 minuti prima</option><option value="30">30 minuti prima</option>
@@ -148,7 +145,28 @@
           </div>
         </div>
       </div>
-      <h3>Partecipanti</h3>
+      <fieldset class="audience">
+        <legend>Destinatari</legend>
+        <div class="row">
+          <label class="row chk"><input type="radio" name="aud" value="ALL" [ngModel]="d.audience" (ngModelChange)="patch('audience', $event)" /> Tutti</label>
+          <label class="row chk"><input type="radio" name="aud" value="PEOPLE" [ngModel]="d.audience" (ngModelChange)="patch('audience', $event)" /> Persone selezionate</label>
+        </div>
+        @if (d.audience === 'ALL') {
+          <p class="muted hint">L'evento è visibile a tutti e ogni membro riceve l'invito.</p>
+        } @else {
+          <p class="muted hint">Visibile solo a te, alle persone scelte e agli amministratori. {{ d.memberIds.length }} selezionat{{ d.memberIds.length === 1 ? 'a' : 'e' }}.</p>
+          <input name="memberFilter" placeholder="Cerca persona…" [ngModel]="memberFilter()" (ngModelChange)="memberFilter.set($event)" />
+          <div class="pick">
+            @for (m of pickable(); track m.userId) {
+              <label class="row chk pick-row">
+                <input type="checkbox" [name]="'m-' + m.userId" [checked]="d.memberIds.includes(m.userId)" (change)="toggleMember(m.userId)" />
+                <span>{{ m.fullName || m.email }} <span class="muted">{{ m.fullName ? m.email : '' }}</span></span>
+              </label>
+            } @empty { <p class="muted hint">Nessuna persona trovata.</p> }
+          </div>
+        }
+      </fieldset>
+      <h3>Invitati esterni <span class="muted small">(facoltativo)</span></h3>
       @for (a of d.attendees; track a.email) {
         <div class="row att-row"><span>{{ a.name || a.email }} <span class="muted">{{ a.name ? a.email : '' }}</span></span>
           <button type="button" class="btn small icon" (click)="removeAttendee(a.email)" aria-label="Rimuovi"><app-icon name="x" [size]="14" /></button></div>

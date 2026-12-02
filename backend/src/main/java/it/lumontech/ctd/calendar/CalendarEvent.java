@@ -37,6 +37,10 @@ public class CalendarEvent extends TenantScoped {
     @Column(nullable = false, length = 20)
     private EventVisibility visibility = EventVisibility.SHARED;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 10)
+    private EventAudience audience = EventAudience.ALL;
+
     @Column(length = 20)
     private String color;
 
@@ -92,6 +96,8 @@ public class CalendarEvent extends TenantScoped {
     public void setAllDay(boolean allDay) { this.allDay = allDay; }
     public EventVisibility getVisibility() { return visibility; }
     public void setVisibility(EventVisibility visibility) { this.visibility = visibility; }
+    public EventAudience getAudience() { return audience; }
+    public void setAudience(EventAudience audience) { this.audience = audience; }
     public String getColor() { return color; }
     public void setColor(String color) { this.color = color; }
     public UUID getOrganizerId() { return organizerId; }

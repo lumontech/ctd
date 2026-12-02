@@ -40,3 +40,12 @@
   .cell { min-height: 72px; }
   .chip { font-size: 10px; padding: 1px 3px; }
 }
+.audience { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.audience legend { font-weight: 600; padding: 0 4px; }
+.audience .row { gap: 18px; }
+.hint { margin: 0; font-size: 12.5px; }
+.pick { max-height: 190px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; }
+.pick-row { padding: 4px 0; gap: 8px; }
+.small { font-size: 12px; font-weight: 400; }
+.badge.aud { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge.aud.people { background: var(--primary-soft); color: var(--primary); }
