@@ -1,0 +1,50 @@
+# Progetto docker isolato "ctd": rete, volumi e container propri.
+# Nessuna porta pubblica tranne il web, legato a CTD_HTTP_BIND (di default solo 127.0.0.1:8095,
+# dietro al reverse proxy già presente sulla VPS).
+name: ctd
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ctd
+      POSTGRES_USER: ctd
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?imposta DB_PASSWORD in .env}
+    volumes:
+      - ctd_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ctd -d ctd"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [ctd]
+
+  app:
+    build: ../backend
+    image: ctd-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/ctd?currentSchema=amm,public
+      DB_USER: ctd
+    networks: [ctd]
+
+  web:
+    build: ../frontend
+    image: ctd-web:latest
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "${CTD_HTTP_BIND:-127.0.0.1:8095}:80"
+    networks: [ctd]
+
+volumes:
+  ctd_pgdata:
+
+networks:
+  ctd:
+    name: ctd_net

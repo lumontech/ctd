@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# Installa/aggiorna CTD sulla VPS senza toccare gli altri progetti:
+#  - tutto vive in un progetto docker compose "ctd" (rete ctd_net, volume ctd_pgdata)
+#  - il web ascolta solo su 127.0.0.1:8095; il dominio nip.io viene agganciato al reverse proxy esistente
+# Uso (da root, nella cartella del repository):  bash deploy/install.sh
+set -euo pipefail
+
+cd "$(dirname "$0")"
+DEPLOY_DIR="$(pwd)"
+IP="${VPS_IP:-81.17.100.112}"
+DOMAIN_DEFAULT="ctd.${IP}.nip.io"
+
+say() { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m!! %s\033[0m\n' "$*"; }
+rand() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "$1"; }
+
+command -v docker >/dev/null || { echo "Docker non installato: installalo prima (https://docs.docker.com/engine/install/)"; exit 1; }
+docker compose version >/dev/null || { echo "Serve il plugin 'docker compose'"; exit 1; }
+
+# ---------- configurazione ----------
+if [ ! -f .env ]; then
+  say "Creo .env con segreti casuali"
+  ADMIN_PW="$(rand 16)"
+  cat > .env <<ENV
+DOMAIN=${DOMAIN_DEFAULT}
+PUBLIC_URL=http://${DOMAIN_DEFAULT}
+CTD_HTTP_BIND=127.0.0.1:8095
+DB_PASSWORD=$(rand 32)
+JWT_SECRET=$(rand 64)
+ENCRYPTION_KEY=$(rand 48)
+ADMIN_EMAIL=admin@ctd.local
+ADMIN_PASSWORD=${ADMIN_PW}
+MAIL_ENABLED=false
+MAIL_FROM=CTD <noreply@ctd.local>
+ENV
+  chmod 600 .env
+  echo "Credenziali iniziali: admin@ctd.local / ${ADMIN_PW}  (salvate in ${DEPLOY_DIR}/.env, cambiale al primo accesso)"
+fi
+set -a; . ./.env; set +a
+DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"
+PORT="${CTD_HTTP_BIND##*:}"
+
+# ---------- porta libera? ----------
+if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${PORT}\$" && ! docker ps --format '{{.Names}}' | grep -q '^ctd-web'; then
+  warn "La porta ${PORT} è già usata da un altro servizio: imposta CTD_HTTP_BIND=127.0.0.1:<porta libera> in deploy/.env e rilancia."
+  exit 1
+fi
+
+# ---------- build e avvio ----------
+say "Build e avvio container (progetto docker 'ctd')"
+docker compose -p ctd up -d --build
+
+say "Attendo che l'applicazione sia pronta"
+for i in $(seq 1 60); do
+  if curl -fsS "http://127.0.0.1:${PORT}/actuator/health/readiness" >/dev/null 2>&1; then echo "OK"; break; fi
+  sleep 3
+  [ "$i" = 60 ] && { warn "L'app non risponde: docker compose -p ctd logs app"; exit 1; }
+done
+
+# ---------- reverse proxy per il dominio ----------
+say "Collego il dominio ${DOMAIN}"
+PROXY_SNIPPET="server {
+    listen 80;
+    server_name ${DOMAIN};
+    client_max_body_size 25m;
+    location / {
+        proxy_pass http://127.0.0.1:${PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 120s;
+    }
+}"
+
+if systemctl is-active --quiet nginx 2>/dev/null; then
+  # nginx sull'host: aggiungo SOLO un nuovo file per questo dominio
+  if [ -d /etc/nginx/sites-available ]; then
+    CONF=/etc/nginx/sites-available/ctd-nip.conf
+    echo "$PROXY_SNIPPET" > "$CONF"
+    ln -sf "$CONF" /etc/nginx/sites-enabled/ctd-nip.conf
+  else
+    CONF=/etc/nginx/conf.d/ctd-nip.conf
+    echo "$PROXY_SNIPPET" > "$CONF"
+  fi
+  if nginx -t; then
+    systemctl reload nginx
+    echo "Configurato nginx dell'host: $CONF"
+  else
+    rm -f "$CONF" /etc/nginx/sites-enabled/ctd-nip.conf
+    warn "nginx -t fallito: ho rimosso il file aggiunto, nessuna modifica applicata"; exit 1
+  fi
+  if command -v certbot >/dev/null && [ -n "${CERTBOT_EMAIL:-}" ]; then
+    certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "$CERTBOT_EMAIL" --redirect \
+      && sed -i "s|^PUBLIC_URL=.*|PUBLIC_URL=https://${DOMAIN}|" .env \
+      && docker compose -p ctd up -d app || warn "Certificato HTTPS non ottenuto (limiti Let's Encrypt su nip.io?): resto in HTTP"
+  fi
+elif docker ps --format '{{.Image}}' | grep -qi traefik; then
+  warn "Trovato Traefik in Docker: aggiungi al servizio 'web' le label del router per Host(\`${DOMAIN}\`) e collega la rete di Traefik."
+elif systemctl is-active --quiet caddy 2>/dev/null; then
+  warn "Trovato Caddy: aggiungi al Caddyfile:  ${DOMAIN} { reverse_proxy 127.0.0.1:${PORT} }  e poi: systemctl reload caddy"
+elif ! ss -ltn | awk '{print $4}' | grep -qE '[:.]80$'; then
+  warn "Nessun reverse proxy e porta 80 libera: espongo CTD direttamente sulla 80"
+  sed -i 's|^CTD_HTTP_BIND=.*|CTD_HTTP_BIND=0.0.0.0:80|' .env
+  docker compose -p ctd up -d web
+else
+  warn "Porta 80 occupata da un servizio non riconosciuto: configura a mano il proxy verso 127.0.0.1:${PORT}"
+  echo "$PROXY_SNIPPET"
+fi
+
+say "Fatto: http://${DOMAIN}"
+docker compose -p ctd ps

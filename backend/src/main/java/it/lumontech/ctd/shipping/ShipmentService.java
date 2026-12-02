@@ -138,7 +138,7 @@ public class ShipmentService {
     @Transactional
     public Map<String, Object> create(Map<String, Object> fields, String author, Channel channel) {
         Shipment s = newShipment(channel, author);
-        applyAll(s, fields, author);
+        applyAll(s, fields, author, true);
         shipments.save(s);
         events.save(new ShipmentEvent(s.getId(), s.getStatus(), null, "Spedizione creata", author));
         changed(s, false);
@@ -149,7 +149,7 @@ public class ShipmentService {
     @Transactional
     public Map<String, Object> patch(UUID id, Map<String, Object> fields, String author) {
         Shipment s = load(id);
-        applyAll(s, fields, author);
+        applyAll(s, fields, author, false);
         changed(s, false);
         return ShipmentFields.row(s, columns.findAllByOrderByCreatedAtAsc());
     }
@@ -159,7 +159,7 @@ public class ShipmentService {
         if (ids.size() > 1000) throw new BusinessException("Massimo 1000 righe per volta");
         List<Shipment> list = shipments.findAllById(ids);
         list.forEach(s -> {
-            applyAll(s, fields, author);
+            applyAll(s, fields, author, false);
             changed(s, false);
         });
         return list.size();
@@ -221,12 +221,12 @@ public class ShipmentService {
         if (externalId != null) values.put("externalId", externalId);
         if (existing.isPresent()) {
             Shipment s = existing.get();
-            applyAll(s, values, author);
+            applyAll(s, values, author, false);
             changed(s, false);
             return new UpsertResult(s.getId(), s.getReference(), false);
         }
         Shipment s = newShipment(channel, author);
-        applyAll(s, values, author);
+        applyAll(s, values, author, true);
         shipments.save(s);
         events.save(new ShipmentEvent(s.getId(), s.getStatus(), null,
                 "Importata" + (channel == null ? " via API" : " dal canale " + channel.getName()), author));
@@ -254,12 +254,11 @@ public class ShipmentService {
         return s;
     }
 
-    private void applyAll(Shipment s, Map<String, Object> fields, String author) {
+    private void applyAll(Shipment s, Map<String, Object> fields, String author, boolean isNew) {
         if (fields == null || fields.isEmpty()) return;
         Map<String, ShipmentColumn> customs = new HashMap<>();
         columns.findAllByOrderByCreatedAtAsc().forEach(c -> customs.put(c.getKey(), c));
         ShipmentStatus previous = s.getStatus();
-        boolean isNew = s.getVersion() == 0 && s.getCreatedBy() != null && s.getUpdatedAt().equals(s.getCreatedAt());
         fields.forEach((k, v) -> {
             if (k.equals("id") || k.equals("version")) return;
             ShipmentFields.apply(s, k, v, customs);
