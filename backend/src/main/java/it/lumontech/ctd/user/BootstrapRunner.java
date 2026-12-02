@@ -16,6 +16,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /** Al primo avvio crea il super admin e il tenant iniziale definiti in {@code app.bootstrap.*}. */
 @Component
+@org.springframework.core.annotation.Order(10)
 public class BootstrapRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(BootstrapRunner.class);

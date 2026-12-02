@@ -1,0 +1,31 @@
+{
+  "fonte": "Foglio 'Elenco containers in arrivo' (foto)",
+  "colonne": [
+    { "key": "fornitore", "label": "Fornitore", "type": "TEXT" },
+    { "key": "container", "label": "N. container", "type": "TEXT" },
+    { "key": "arrivo", "label": "Data presunta arrivo", "type": "DATE" },
+    { "key": "nososte", "label": "No soste fino", "type": "TEXT" },
+    { "key": "lavorazione", "label": "Lavorazione", "type": "SELECT", "options": ["Salerno", "Agenzia"] },
+    { "key": "piedi", "label": "Piedi", "type": "SELECT", "options": ["20", "40"] },
+    { "key": "articoli", "label": "Articoli", "type": "LONGTEXT" },
+    { "key": "documenti", "label": "Documenti", "type": "TEXT" },
+    { "key": "accettazione", "label": "Accettazione comunicata", "type": "CHECKBOX" }
+  ],
+  "layout": ["reference", "status", "fornitore", "container", "arrivo", "piedi", "carrier", "trackingNumber", "articoli", "lavorazione", "nososte", "documenti", "accettazione", "notes"],
+  "larghezze": { "fornitore": 180, "articoli": 460, "documenti": 130, "notes": 300 },
+  "righe": [
+    { "status": "DELIVERED", "deliveredAt": "2026-11-18", "fornitore": "SOORTY 17", "container": "AKKU4081096", "arrivo": "2026-11-18", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26048001", "articoli": "BAHAMAS BLU 10K / SILENTE 10K / MARLIN 25K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "DELIVERED", "deliveredAt": "2026-11-18", "fornitore": "MASOOD 71", "container": "CAAU6692435", "arrivo": "2026-11-18", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26048873", "articoli": "BULGA FREE 52K / BULGA 2K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "IN_TRANSIT", "fornitore": "KOHINOOR 47", "container": "CAAU9599630", "arrivo": "2026-11-30", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26050692", "articoli": "MAIORCA 60K / BULLTENC 10K / CLOE 10K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "IN_TRANSIT", "fornitore": "ARTMILL FACT 17", "container": "TRHU8119280", "arrivo": "2026-11-30", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26050538", "articoli": "STREET BLU 15K / STREET BLACK 5K / HEART BLU 10K / HEART BLACK 5K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "IN_TRANSIT", "fornitore": "ROOMI 72", "container": "AKKU4086966", "arrivo": "2026-11-30", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26050666", "articoli": "VILLAS 300MT / BULLDOG LIGHT 15K / MEDIUM 30K / MEDIUM FREE 3K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "IN_TRANSIT", "fornitore": "ROOMI 70", "container": "MSNU9046466", "arrivo": "2026-12-03", "lavorazione": "Salerno", "piedi": "40", "carrier": "MSC", "articoli": "SANTORINI 13K / BULLDOG LIGHT 15K / MEDIUM 10K / BULLO 10K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "IN_TRANSIT", "fornitore": "NAVEED 10", "container": "CMAU8665882", "arrivo": "2026-12-08", "piedi": "40", "carrier": "CMA", "articoli": "FOD 100% COTONE / FOD STAMPATA / FOD BLACK / RESCA 2K", "documenti": "DOCUM OK", "accettazione": true },
+    { "status": "IN_TRANSIT", "fornitore": "ROOMI/MASOOD 74", "container": "CAAU5251420", "arrivo": "2026-12-10", "nososte": "salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI2605200?", "articoli": "RAIN PEACH 3K / RAIN 17K / PAPHOS 10K / VARSAW 4K / FISHER 7K / PANAMA 5K / SPAGNA 10K / ARISA 1800MT / NEW SUN 10K", "documenti": "DOCUM OK", "notes": "Dalla foto: 'salerno' scritto in 'No soste fino' e riferimento AKKKHI2605200… nella colonna Lavorazione, ultima cifra non leggibile: da verificare." },
+    { "status": "IN_TRANSIT", "fornitore": "ARTMILL FACT 18", "container": "CAAU4970115", "arrivo": "2026-12-10", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26051723", "articoli": "DUCK BLU 15K / DUCK BLACK 15K / SNAKE 10K", "documenti": "DOCUM OK" },
+    { "status": "IN_TRANSIT", "fornitore": "ARTMILL FACT 19", "container": "CAAU4966985", "arrivo": "2026-12-10", "lavorazione": "Salerno", "piedi": "40", "carrier": "AKK", "trackingNumber": "AKKKHI26052672", "articoli": "DUCK BLU 37", "documenti": "DOCUM OK" },
+    { "status": "IN_TRANSIT", "fornitore": "FOSHAN 6 / PROFITEX 1", "container": "WNGU2690592", "arrivo": "2026-12-11", "lavorazione": "Agenzia", "piedi": "20", "carrier": "COS", "trackingNumber": "6470771390", "articoli": "OLLYSK / MUSCAT 5K / ARIA 10K - SANTIAGO 15K / ARIA 5K", "documenti": "Foi OK / PRO OK" },
+    { "status": "IN_TRANSIT", "fornitore": "ZHEIANG LIMA 35", "container": "OOCU8702452", "arrivo": "2026-12-18", "piedi": "40", "carrier": "COS", "trackingNumber": "9510608640", "articoli": "BULLO 50K - NUOVO, RICEVERE 1500MT PER PROBLEMA ORDITO" },
+    { "status": "IN_TRANSIT", "fornitore": "US DENIM 32", "container": "FCIU4386442", "arrivo": "2026-12-22", "piedi": "20", "carrier": "CMA", "articoli": "NORTH BLU 3K / KOALA 10K / AISHA 5K", "documenti": "DOCUM OK" }
+  ]
+}
