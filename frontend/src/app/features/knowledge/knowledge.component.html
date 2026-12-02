@@ -1,0 +1,135 @@
+<div class="page" (keydown)="onKey($event)">
+  <div class="page-header">
+    <h1>Conoscenza</h1>
+    @if (auth.can('MEMBER')) { <button class="btn" (click)="newNote()"><app-icon name="plus" /> Nuova nota</button> }
+  </div>
+
+  <section class="hero card">
+    <div class="sphere-wrap">
+      <app-sphere [speaking]="speaking()" [thinking]="asking()" />
+    </div>
+    <button class="brain" (click)="openGraph()" title="Apri la vista a grafo">
+      <app-icon name="brain" [size]="34" />
+      <span>Grafo</span>
+    </button>
+    <form class="ask" (ngSubmit)="ask()">
+      <input name="q" [(ngModel)]="question" placeholder="Chiedi qualcosa sull'azienda…" autocomplete="off" />
+      @if (canListen) {
+        <button type="button" class="btn icon" [class.rec]="listening()" (click)="listen()" [title]="listening() ? 'Interrompi ascolto' : 'Parla'">
+          <app-icon name="mic" />
+        </button>
+      }
+      <button type="submit" class="btn primary" [disabled]="asking() || !question.trim()">
+        <app-icon name="send" [size]="16" /> {{ asking() ? 'Penso…' : 'Chiedi' }}
+      </button>
+    </form>
+    @if (answer(); as a) {
+      <div class="answer">
+        <div class="row">
+          <span class="badge" [class.ok]="a.mode === 'ai'">{{ a.mode === 'ai' ? 'Assistente AI' : 'Ricerca nelle note' }}</span>
+          @if (canSpeak) {
+            @if (speaking()) {
+              <button class="btn small" (click)="stopVoice()"><app-icon name="stop" [size]="14" /> Ferma voce</button>
+            } @else {
+              <button class="btn small" (click)="speak(a.answer)"><app-icon name="volume" [size]="14" /> Ascolta</button>
+            }
+          }
+        </div>
+        <p>{{ a.answer }}</p>
+        @if (a.sources.length) {
+          <div class="sources">
+            <span class="muted">Fonti:</span>
+            @for (s of a.sources; track s.title) { <button class="link" (click)="openRef(s)">{{ s.title }}</button> }
+          </div>
+        }
+      </div>
+    }
+  </section>
+
+  <div class="kb">
+    <aside class="card list">
+      <input placeholder="Cerca nelle note" [ngModel]="filter()" (ngModelChange)="filter.set($event)" />
+      @if (tags().length) {
+        <div class="tags">
+          @for (t of tags(); track t) {
+            <button class="tag" [class.on]="tag() === t" (click)="tag.set(tag() === t ? null : t)">#{{ t }}</button>
+          }
+        </div>
+      }
+      @for (n of filtered(); track n.id) {
+        <button class="item" [class.sel]="note()?.id === n.id" (click)="open(n.id)">
+          <strong>{{ n.title }}</strong>
+          <span class="muted">{{ n.excerpt }}</span>
+        </button>
+      } @empty {
+        @if (!notes().length) {
+          <div class="empty">
+            <p class="muted">Nessuna nota ancora.</p>
+            @if (auth.can('ADMIN')) { <button class="btn primary" (click)="seed()">Importa note iniziali CTD</button> }
+          </div>
+        } @else { <p class="muted">Nessun risultato.</p> }
+      }
+    </aside>
+
+    <article class="card reader" id="note-reader">
+      @if (note(); as n) {
+        <div class="row head">
+          <h2>{{ n.title }}</h2>
+          <span class="spacer"></span>
+          @if (auth.can('MEMBER')) { <button class="btn small" (click)="edit(n)"><app-icon name="edit" [size]="14" /> Modifica</button> }
+          @if (auth.can('ADMIN')) { <button class="btn small danger icon" (click)="remove(n)" title="Elimina"><app-icon name="trash" [size]="14" /></button> }
+        </div>
+        @if (n.tags.length) { <div class="tags">@for (t of n.tags; track t) { <span class="tag">#{{ t }}</span> }</div> }
+        <div class="md" [innerHTML]="html()" (click)="onContentClick($event)"></div>
+        @if (n.sources.length) {
+          <h3>Fonti</h3>
+          <ul class="src">@for (s of n.sources; track s) { <li><a [href]="s" target="_blank" rel="noopener noreferrer">{{ s }}</a></li> }</ul>
+        }
+        <div class="refs">
+          @if (n.links.length) {
+            <div><h3>Collegamenti</h3>
+              @for (l of n.links; track l.title) { <button class="link" [class.missing]="!l.id" (click)="openRef(l)">{{ l.title }}</button> }
+            </div>
+          }
+          @if (n.backlinks.length) {
+            <div><h3>Citata da</h3>
+              @for (l of n.backlinks; track l.title) { <button class="link" (click)="openRef(l)">{{ l.title }}</button> }
+            </div>
+          }
+        </div>
+        <p class="muted small">Aggiornata il {{ date(n.updatedAt) }}{{ n.createdBy ? ' · creata da ' + n.createdBy : '' }}</p>
+      } @else {
+        <div class="none muted"><app-icon name="brain" [size]="36" /><p>Seleziona una nota o apri il grafo.</p></div>
+      }
+    </article>
+  </div>
+</div>
+
+@if (graph(); as g) {
+  <div class="graph-overlay" (keydown.escape)="graph.set(null)">
+    <div class="graph-bar">
+      <strong>Grafo della conoscenza</strong>
+      <span class="muted">{{ g.nodes.length }} note · {{ g.links.length }} collegamenti · trascina, scorri per lo zoom, clic per aprire</span>
+      <button class="btn small" (click)="graph.set(null)"><app-icon name="x" [size]="14" /> Chiudi (Esc)</button>
+    </div>
+    <app-graph [graph]="g" (openNote)="fromGraph($event)" />
+  </div>
+}
+
+@if (draft(); as d) {
+  <div class="dialog-backdrop">
+    <form class="dialog stack editor" (ngSubmit)="save()">
+      <h2>{{ d.id ? 'Modifica nota' : 'Nuova nota' }}</h2>
+      <label class="field">Titolo<input name="title" [ngModel]="d.title" (ngModelChange)="patch(x => x.title = $event)" required /></label>
+      <label class="field">Contenuto (markdown, usa [[Titolo nota]] per collegare)
+        <textarea name="content" rows="14" [ngModel]="d.content" (ngModelChange)="patch(x => x.content = $event)"></textarea>
+      </label>
+      <label class="field">Tag (separati da virgola)<input name="tags" [ngModel]="d.tags" (ngModelChange)="patch(x => x.tags = $event)" /></label>
+      <label class="field">Fonti (una per riga)<textarea name="sources" rows="3" [ngModel]="d.sources" (ngModelChange)="patch(x => x.sources = $event)"></textarea></label>
+      <div class="actions">
+        <button type="button" class="btn" (click)="draft.set(null)">Annulla</button>
+        <button type="submit" class="btn primary">Salva</button>
+      </div>
+    </form>
+  </div>
+}
