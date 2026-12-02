@@ -65,3 +65,8 @@ Aggiornamento: `git pull && bash deploy/install.sh`.
 
 Vedi `deploy/.env.example`. Per l'AI: `SPRING_PROFILES_ACTIVE=ai`, `OPENAI_API_KEY`, opzionali `AI_CHAT_MODEL`,
 `AI_EMBEDDING_MODEL`, `AI_EMBEDDING_DIMENSIONS` (deve coincidere con la dimensione della tabella `amm.vector_store`).
+
+### Aggiornamento automatico sulla VPS
+Una volta sola, sul server: `bash /opt/ctd/deploy/setup-autodeploy.sh`.
+Da quel momento ogni 2 minuti il server controlla il branch su GitHub e, se ci sono novità, reinstalla (`deploy/install.sh`).
+Registro: `tail -f /var/log/ctd-deploy.log` · Disattivare: `systemctl disable --now ctd-autodeploy.timer`.
