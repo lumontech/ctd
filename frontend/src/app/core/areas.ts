@@ -31,7 +31,7 @@ export const AREAS: Area[] = [
     load: () => import('../features/knowledge/knowledge.component').then((m) => m.KnowledgeComponent) },
   { path: 'canali', label: 'Canali', icon: 'plug', group: 'Integrazioni', minRole: 'ADMIN',
     load: () => import('../features/channels/channels.component').then((m) => m.ChannelsComponent) },
-  { path: 'api', label: 'Pannello API', icon: 'code', group: 'Integrazioni', minRole: 'ADMIN',
+  { path: 'pannello-api', label: 'Pannello API', icon: 'code', group: 'Integrazioni', minRole: 'ADMIN',
     load: () => import('../features/api-panel/api-panel.component').then((m) => m.ApiPanelComponent) },
   { path: 'organizzazione', label: 'Utenti', icon: 'users', group: 'Azienda', minRole: 'VIEWER',
     load: () => import('../features/organization/organization.component').then((m) => m.OrganizationComponent) },

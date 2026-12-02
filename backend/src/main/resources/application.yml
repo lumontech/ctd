@@ -76,6 +76,9 @@ springdoc:
   paths-to-match: /api/v1/**
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
