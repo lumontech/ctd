@@ -35,7 +35,7 @@ public class AuthService {
         AppUser user = users.findByEmailIgnoreCase(email.trim())
                 .filter(AppUser::isEnabled)
                 .filter(u -> passwordEncoder.matches(password, u.getPasswordHash()))
-                .orElseThrow(() -> new BadCredentialsException("Credenziali non valide"));
+                .orElseThrow(() -> new BadCredentialsException("Email o password non corretti"));
         List<Membership> all = activeMemberships(user.getId());
         Membership chosen = all.stream()
                 .filter(m -> m.getTenant().getId().equals(user.getLastTenantId()))

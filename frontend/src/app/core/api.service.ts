@@ -53,6 +53,7 @@ export function errorMessage(err: unknown): string {
   const e = err as { error?: { detail?: string; message?: string }; status?: number; message?: string };
   if (e?.error?.detail) return e.error.detail;
   if (e?.status === 0) return 'Server non raggiungibile';
+  if (e?.status === 401) return 'Email o password non corretti, oppure sessione scaduta: accedi di nuovo';
   if (e?.status === 403) return 'Operazione non consentita';
   return e?.error?.message || e?.message || 'Errore imprevisto';
 }
