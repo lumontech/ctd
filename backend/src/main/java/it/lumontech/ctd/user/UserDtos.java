@@ -35,7 +35,11 @@ public final class UserDtos {
         }
     }
 
-    public record AddMemberRequest(@NotBlank @Email String email, @Size(max = 200) String fullName, @NotNull TenantRole role) {}
+    public record AddMemberRequest(@NotBlank @Email String email, @Size(max = 200) String fullName, @NotNull TenantRole role,
+                                   @Size(min = 8, max = 100) String password) {}
+
+    /** Esito dell'aggiunta: la password temporanea è valorizzata solo se generata dal sistema per un nuovo utente. */
+    public record AddMemberResponse(MemberView member, String temporaryPassword) {}
 
     public record UpdateMemberRequest(@NotNull TenantRole role) {}
 

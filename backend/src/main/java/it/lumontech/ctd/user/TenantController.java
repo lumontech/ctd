@@ -41,7 +41,7 @@ public class TenantController {
     @PostMapping("/members")
     @PreAuthorize("hasRole('ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
-    public MemberView add(@Valid @RequestBody AddMemberRequest req) {
+    public AddMemberResponse add(@Valid @RequestBody AddMemberRequest req) {
         return service.add(CurrentUser.get(), req);
     }
 

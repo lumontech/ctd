@@ -46,13 +46,15 @@ public class MemberService {
     }
 
     @Transactional
-    public MemberView add(CurrentUser actor, AddMemberRequest req) {
+    public AddMemberResponse add(CurrentUser actor, AddMemberRequest req) {
         if (req.role() == TenantRole.OWNER && actor.role() != TenantRole.OWNER) {
             throw new BusinessException("Solo un OWNER può nominare altri OWNER");
         }
         Tenant tenant = tenants.findById(actor.tenantId()).orElseThrow(() -> new NotFoundException("Tenant non trovato"));
-        Membership m = addMembership(tenant, req.email(), req.fullName(), req.role(), actor.fullName());
-        return MemberView.of(m);
+        String chosen = req.password() == null || req.password().isBlank() ? null : req.password();
+        Added a = addMembership(tenant, req.email(), req.fullName(), req.role(), actor.fullName(), chosen);
+        // la password generata si restituisce all'amministratore solo se l'ha scelta il sistema
+        return new AddMemberResponse(MemberView.of(a.membership()), chosen == null ? a.generatedPassword() : null);
     }
 
     @Transactional
@@ -108,7 +110,7 @@ public class MemberService {
             throw new BusinessException("Codice tenant già in uso");
         }
         Tenant t = tenants.save(new Tenant(req.code(), req.name().trim()));
-        addMembership(t, req.ownerEmail(), req.ownerName(), TenantRole.OWNER, actorName);
+        addMembership(t, req.ownerEmail(), req.ownerName(), TenantRole.OWNER, actorName, null);
         return view(t);
     }
 
@@ -119,21 +121,31 @@ public class MemberService {
         return view(t);
     }
 
-    /** Crea l'utente se non esiste (password temporanea inviata via email) e lo associa al tenant. */
-    Membership addMembership(Tenant tenant, String email, String fullName, TenantRole role, String invitedBy) {
+    record Added(Membership membership, String generatedPassword) {}
+
+    /**
+     * Crea l'utente se non esiste e lo associa al tenant. La password iniziale è quella scelta dall'amministratore
+     * oppure, se assente, una temporanea generata (inviata via email e restituita all'amministratore).
+     * Per un utente già esistente la password non viene mai modificata.
+     */
+    Added addMembership(Tenant tenant, String email, String fullName, TenantRole role, String invitedBy, String password) {
         String normalized = email.trim().toLowerCase();
         AppUser user = users.findByEmailIgnoreCase(normalized).orElse(null);
         String tempPassword = null;
+        String generated = null;
         if (user == null) {
-            tempPassword = randomPassword();
+            if (password == null) {
+                generated = randomPassword();
+                tempPassword = generated;
+            }
             String name = fullName == null || fullName.isBlank() ? normalized : fullName.trim();
-            user = users.save(new AppUser(normalized, name, passwordEncoder.encode(tempPassword)));
+            user = users.save(new AppUser(normalized, name, passwordEncoder.encode(password != null ? password : generated)));
         } else if (memberships.findByUserIdAndTenantId(user.getId(), tenant.getId()).isPresent()) {
             throw new BusinessException("L'utente fa già parte di questo tenant");
         }
         Membership m = memberships.save(new Membership(user, tenant, role));
         sendInvite(user, tenant, role, invitedBy, tempPassword);
-        return m;
+        return new Added(m, generated);
     }
 
     private void sendInvite(AppUser user, Tenant tenant, TenantRole role, String invitedBy, String tempPassword) {
